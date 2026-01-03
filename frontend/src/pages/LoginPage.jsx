@@ -6,7 +6,7 @@ import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
-import { CircleDot, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 export default function LoginPage() {
@@ -66,34 +66,32 @@ export default function LoginPage() {
     <div className="min-h-screen flex items-center justify-center p-4 relative overflow-hidden">
       {/* Background decoration */}
       <div className="absolute inset-0 -z-10">
-        <div className="absolute top-0 left-1/4 w-96 h-96 bg-gradient-to-br from-blue-100 to-green-100 rounded-full blur-3xl opacity-60" />
-        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-gradient-to-br from-amber-100 to-rose-100 rounded-full blur-3xl opacity-60" />
+        <div className="absolute top-0 left-1/4 w-72 h-72 bg-gradient-to-br from-blue-100 to-green-100 rounded-full blur-3xl opacity-50" />
+        <div className="absolute bottom-0 right-1/4 w-72 h-72 bg-gradient-to-br from-amber-100 to-rose-100 rounded-full blur-3xl opacity-50" />
       </div>
 
-      <Card className="w-full max-w-md shadow-lg border-border/50" data-testid="login-card">
+      <Card className="w-full max-w-sm shadow-lg border-border/50" data-testid="login-card">
         <CardHeader className="text-center pb-2">
-          <div className="flex items-center justify-center gap-2 mb-2">
-            <div className="flex gap-1">
-              <div className="w-3 h-3 rounded-full bg-[hsl(160,84%,39%)]" />
-              <div className="w-3 h-3 rounded-full bg-[hsl(38,92%,50%)]" />
-              <div className="w-3 h-3 rounded-full bg-[hsl(350,89%,60%)]" />
-              <div className="w-3 h-3 rounded-full bg-[hsl(217,91%,60%)]" />
-            </div>
+          <div className="flex items-center justify-center gap-1 mb-2">
+            <div className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+            <div className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+            <div className="w-2.5 h-2.5 rounded-full bg-rose-500" />
+            <div className="w-2.5 h-2.5 rounded-full bg-blue-500" />
           </div>
-          <CardTitle className="text-2xl font-bold">Life Sphere Tracker</CardTitle>
-          <CardDescription>Трекер показателей по сферам жизни</CardDescription>
+          <CardTitle className="text-xl font-bold">Трекер сфер жизни</CardTitle>
+          <CardDescription className="text-xs">Отслеживайте прогресс по показателям</CardDescription>
         </CardHeader>
         <CardContent>
           <Tabs defaultValue="login" className="w-full">
-            <TabsList className="grid w-full grid-cols-2 mb-4">
-              <TabsTrigger value="login" data-testid="login-tab">Вход</TabsTrigger>
-              <TabsTrigger value="register" data-testid="register-tab">Регистрация</TabsTrigger>
+            <TabsList className="grid w-full grid-cols-2 mb-3">
+              <TabsTrigger value="login" className="text-sm" data-testid="login-tab">Вход</TabsTrigger>
+              <TabsTrigger value="register" className="text-sm" data-testid="register-tab">Регистрация</TabsTrigger>
             </TabsList>
 
             <TabsContent value="login">
-              <form onSubmit={handleLogin} className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="login-username">Логин</Label>
+              <form onSubmit={handleLogin} className="space-y-3">
+                <div className="space-y-1">
+                  <Label htmlFor="login-username" className="text-xs">Логин</Label>
                   <Input
                     id="login-username"
                     data-testid="login-username-input"
@@ -101,10 +99,12 @@ export default function LoginPage() {
                     placeholder="Введите логин"
                     value={loginData.username}
                     onChange={(e) => setLoginData({ ...loginData, username: e.target.value })}
+                    className="h-9"
+                    style={{ fontSize: '16px' }}
                   />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="login-password">Пароль</Label>
+                <div className="space-y-1">
+                  <Label htmlFor="login-password" className="text-xs">Пароль</Label>
                   <Input
                     id="login-password"
                     data-testid="login-password-input"
@@ -112,11 +112,13 @@ export default function LoginPage() {
                     placeholder="Введите пароль"
                     value={loginData.password}
                     onChange={(e) => setLoginData({ ...loginData, password: e.target.value })}
+                    className="h-9"
+                    style={{ fontSize: '16px' }}
                   />
                 </div>
                 <Button 
                   type="submit" 
-                  className="w-full rounded-full" 
+                  className="w-full rounded-full h-9" 
                   disabled={loading}
                   data-testid="login-submit-btn"
                 >
@@ -127,9 +129,9 @@ export default function LoginPage() {
             </TabsContent>
 
             <TabsContent value="register">
-              <form onSubmit={handleRegister} className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="register-username">Логин</Label>
+              <form onSubmit={handleRegister} className="space-y-3">
+                <div className="space-y-1">
+                  <Label htmlFor="register-username" className="text-xs">Логин</Label>
                   <Input
                     id="register-username"
                     data-testid="register-username-input"
@@ -137,10 +139,12 @@ export default function LoginPage() {
                     placeholder="Придумайте логин"
                     value={registerData.username}
                     onChange={(e) => setRegisterData({ ...registerData, username: e.target.value })}
+                    className="h-9"
+                    style={{ fontSize: '16px' }}
                   />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="register-password">Пароль</Label>
+                <div className="space-y-1">
+                  <Label htmlFor="register-password" className="text-xs">Пароль</Label>
                   <Input
                     id="register-password"
                     data-testid="register-password-input"
@@ -148,10 +152,12 @@ export default function LoginPage() {
                     placeholder="Придумайте пароль"
                     value={registerData.password}
                     onChange={(e) => setRegisterData({ ...registerData, password: e.target.value })}
+                    className="h-9"
+                    style={{ fontSize: '16px' }}
                   />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="register-confirm">Подтверждение пароля</Label>
+                <div className="space-y-1">
+                  <Label htmlFor="register-confirm" className="text-xs">Подтверждение</Label>
                   <Input
                     id="register-confirm"
                     data-testid="register-confirm-input"
@@ -159,11 +165,13 @@ export default function LoginPage() {
                     placeholder="Повторите пароль"
                     value={registerData.confirmPassword}
                     onChange={(e) => setRegisterData({ ...registerData, confirmPassword: e.target.value })}
+                    className="h-9"
+                    style={{ fontSize: '16px' }}
                   />
                 </div>
                 <Button 
                   type="submit" 
-                  className="w-full rounded-full" 
+                  className="w-full rounded-full h-9" 
                   disabled={loading}
                   data-testid="register-submit-btn"
                 >
