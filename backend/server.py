@@ -217,16 +217,28 @@ def calculate_indicator_stats(indicator: dict) -> dict:
     Y = round((days_passed / days_in_year) * 100)
     progress_text = f"{X}% из {Y}%"
     
-    # Daily rate calculation
+    # Daily rate calculation with improved logic for ahead scenarios
     days_remaining = days_in_year - days_passed
     if days_remaining > 0 and D > 0:
         base = (D - B) / days_remaining
-        if F < 0.7:
-            daily_rate = base * 1.5
-        elif F < 0.9:
+        if F >= 1.2:
+            # 20%+ ahead - no need to do anything today
+            daily_rate = 0
+        elif F >= 1.1:
+            # 10-20% ahead - reduce by 50%
+            daily_rate = max(0, base * 0.5)
+        elif F >= 1.0:
+            # 0-10% ahead - reduce by 25%
+            daily_rate = max(0, base * 0.75)
+        elif F >= 0.9:
+            # Slightly behind - normal rate
+            daily_rate = max(0, base)
+        elif F >= 0.7:
+            # Behind - increase by 20%
             daily_rate = base * 1.2
         else:
-            daily_rate = base
+            # Significantly behind - increase by 50%
+            daily_rate = base * 1.5
         daily_rate = round(daily_rate, 1)
     else:
         daily_rate = 0
