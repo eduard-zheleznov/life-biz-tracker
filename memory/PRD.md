@@ -1,4 +1,4 @@
-# Life Sphere Tracker - PRD
+# Трекер сфер жизни - PRD
 
 ## Оригинальное ТЗ
 Веб-сервис "Трекер показателей по сферам жизни" (Web mobile-first) для личного использования. Позволяет:
@@ -23,69 +23,75 @@
 4. ✅ Быстрый ввод (+0.1, +0.5, +1 кнопки)
 5. ✅ Ручной ввод значения
 6. ✅ Расчет светофора (🟢 100-120%, 🟡 80-100%, 🔴 <80%, 🔵 >120%)
-7. ✅ Расчет "сколько в день нужно"
+7. ✅ Расчет "сколько в день нужно" (с улучшенной логикой опережения)
 8. ✅ Рефлексия и решения
-9. ✅ Telegram уведомления (интеграция готова, нужен токен бота)
+9. ✅ Telegram уведомления (бот @Progress_Pro_bot подключен)
 
 ## Что реализовано (03.01.2026)
 
+### Итерация 2 - Исправления:
+1. ✅ Убран бейдж "Made with Emergent"
+2. ✅ Числа округляются до 1 знака после точки
+3. ✅ Улучшена логика daily_rate: при опережении 20%+ показывает 0 (отдых)
+4. ✅ Фильтрация по статусам - клик на квадрат статистики
+5. ✅ Исправлен ввод quick_steps (через пробел или запятую)
+6. ✅ Компактные кнопки ввода в одну строку (4 основных + popover для остальных)
+7. ✅ Улучшено редактирование сфер (полная видимость текста)
+8. ✅ Telegram ссылки на @Progress_Pro_bot и @Getmyid_bot
+9. ✅ Исправлены tooltip/popover для примечаний
+10. ✅ Без зума на мобильных (font-size: 16px)
+11. ✅ Переименовано в "Трекер сфер жизни"
+
 ### Backend (FastAPI + MongoDB)
-- `/api/auth/register` - регистрация с созданием шаблонных сфер
-- `/api/auth/login` - авторизация с JWT (365 дней)
-- `/api/auth/me` - текущий пользователь
+- `/api/auth/register`, `/api/auth/login`, `/api/auth/me`
 - `/api/spheres` - CRUD сфер
 - `/api/indicators` - CRUD показателей
 - `/api/indicators/{id}/quick-add` - быстрое прибавление
 - `/api/reflections` - CRUD рефлексий
-- `/api/telegram/connect|disconnect|test` - Telegram интеграция
+- `/api/telegram/connect|disconnect|test`
 - `/api/stats` - статистика по светофору
 - APScheduler для ежедневных уведомлений (9:00)
 
 ### Frontend (React + Tailwind + Shadcn)
 - Страница входа/регистрации
-- Дашборд с сферами и показателями
-- Кнопки быстрого прибавления
-- Панель рефлексии (Sheet)
-- Страница настроек
-- Mobile-first дизайн
+- Дашборд с фильтрацией по статусам
+- Компактные кнопки быстрого ввода
+- Popover для примечаний и полных названий
+- Страница настроек с Telegram интеграцией
 
 ### Формулы расчета
 ```
 F = (B/D) / (days_passed/days_in_year)
-Светофор:
-- 🟢 green: 1.0 ≤ F ≤ 1.2
-- 🟡 yellow: 0.8 ≤ F < 1.0
-- 🔴 red: F < 0.8
-- 🔵 blue: F > 1.2
+Светофор: 🟢 1.0-1.2, 🟡 0.8-1.0, 🔴 <0.8, 🔵 >1.2
+
+Daily Rate (улучшенная логика):
+- F >= 1.2: 0 (отдых)
+- F >= 1.1: base * 0.5
+- F >= 1.0: base * 0.75
+- F >= 0.9: base
+- F >= 0.7: base * 1.2
+- F < 0.7: base * 1.5
 ```
 
 ## Prioritized Backlog
 
 ### P0 (Critical - Done)
-- [x] Auth system
-- [x] Spheres & Indicators CRUD
-- [x] Quick add functionality
-- [x] Traffic light calculation
-- [x] Reflection system
+- [x] Все базовые функции
+- [x] Telegram интеграция
 - [x] Mobile-first UI
+- [x] Фильтрация по статусам
 
-### P1 (Important - Ready)
-- [ ] Telegram Bot Token configuration (требуется от пользователя)
-- [ ] Drag & Drop reorder spheres/indicators
+### P1 (Important)
+- [ ] Drag & Drop для сортировки сфер/показателей
 
 ### P2 (Nice to have)
 - [ ] Email уведомления
 - [ ] Export данных
 - [ ] Dark mode
-- [ ] PWA/Service Worker для offline
-
-## Next Tasks List
-1. Подключить Telegram бота (пользователю нужно создать бота через @BotFather и вставить токен)
-2. Добавить drag-and-drop для сортировки сфер и показателей
-3. Добавить email уведомления (SendGrid/Resend)
-4. Добавить голосовой ввод рефлексии
+- [ ] PWA/Service Worker
 
 ## Tech Stack
-- Backend: FastAPI, Motor (async MongoDB), PyJWT, bcrypt, APScheduler, httpx
-- Frontend: React 19, React Router 7, Tailwind CSS, Shadcn/UI, Axios, Sonner
+- Backend: FastAPI, Motor, PyJWT, bcrypt, APScheduler, httpx
+- Frontend: React 19, React Router 7, Tailwind CSS, Shadcn/UI
 - Database: MongoDB
+- Telegram Bot: @Progress_Pro_bot
