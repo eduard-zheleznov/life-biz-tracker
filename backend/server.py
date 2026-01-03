@@ -271,7 +271,7 @@ async def register(data: UserCreate):
         }
         await db.spheres.insert_one(sphere)
         
-        # Create default indicators for each sphere
+        # Create default indicators for each sphere (3 per sphere)
         for j in range(3):
             indicator = {
                 "id": str(uuid.uuid4()),
