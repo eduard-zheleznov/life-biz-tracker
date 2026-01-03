@@ -643,6 +643,11 @@ async def get_stats(user: dict = Depends(get_current_user)):
     }
 
 
+# Root endpoint
+@api_router.get("/")
+async def root():
+    return {"message": "Life Sphere Tracker API", "status": "ok"}
+
 # Include router and configure CORS
 app.include_router(api_router)
 
