@@ -159,6 +159,14 @@
     z-index: 0;
 }
 
+/* Hide Emergent badge */
+#emergent-badge {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
 /* Toast customizations */
 [data-sonner-toaster] {
     --normal-bg: hsl(var(--card));
