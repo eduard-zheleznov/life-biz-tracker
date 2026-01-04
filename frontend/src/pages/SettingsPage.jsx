@@ -978,8 +978,20 @@ export default function SettingsPage() {
   );
 }
 
-function EditIndicatorForm({ indicator, onSave, normalizeQuickStepsInput, parseQuickSteps }) {
+function EditLifeIndicatorForm({ indicator, onSave }) {
   const isCustomUnit = !["Часы", "Минуты", "Штуки", "Дни", "Деньги"].includes(indicator.unit);
+  
+  const normalizeQuickStepsInput = (value) => {
+    return value.replace(/,/g, '.');
+  };
+
+  const parseQuickSteps = (str) => {
+    const normalized = normalizeQuickStepsInput(str);
+    return normalized
+      .split(/\s+/)
+      .map((v) => parseFloat(v.trim()))
+      .filter((v) => !isNaN(v) && v > 0);
+  };
   
   const [formData, setFormData] = useState({
     name: indicator.name,
