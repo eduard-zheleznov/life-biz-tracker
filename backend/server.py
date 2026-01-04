@@ -180,6 +180,9 @@ class IndicatorCreate(BaseModel):
     # For business: reference value comparison
     reference_value: Optional[float] = None
     reference_type: Optional[str] = None  # "higher_better" or "lower_better"
+    # Reminder settings
+    reminder_enabled: bool = False
+    reminder_hours: int = 24  # Hours without update to trigger reminder
 
 class IndicatorUpdate(BaseModel):
     name: Optional[str] = None
@@ -196,6 +199,8 @@ class IndicatorUpdate(BaseModel):
     formula_indicators: Optional[List[str]] = None
     reference_value: Optional[float] = None
     reference_type: Optional[str] = None
+    reminder_enabled: Optional[bool] = None
+    reminder_hours: Optional[int] = None
 
 class IndicatorResponse(BaseModel):
     id: str
