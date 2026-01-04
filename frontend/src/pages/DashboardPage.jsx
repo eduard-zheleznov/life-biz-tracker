@@ -463,6 +463,31 @@ export default function DashboardPage() {
                 </div>
               </DialogContent>
             </Dialog>
+
+            {/* History button */}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="rounded-full h-9 w-9"
+              onClick={loadHistory}
+              title="История изменений"
+            >
+              <History className="w-4 h-4" />
+            </Button>
+
+            {/* Switch to Business tracker */}
+            {user?.workspaces?.includes("business") && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="rounded-full h-9 w-9"
+                onClick={goToBusiness}
+                title="Трекер бизнеса"
+              >
+                <Building2 className="w-4 h-4" />
+              </Button>
+            )}
+
             <Button
               variant="ghost"
               size="icon"
@@ -484,6 +509,54 @@ export default function DashboardPage() {
           </div>
         </div>
       </header>
+
+      {/* History Sheet */}
+      <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-2">
+              <History className="w-5 h-5" />
+              История изменений
+            </SheetTitle>
+          </SheetHeader>
+          <div className="mt-4 space-y-2">
+            <Button onClick={saveHistoryManual} variant="outline" className="w-full">
+              Сохранить текущее состояние
+            </Button>
+            <div className="text-xs text-muted-foreground mb-2">
+              Автосохранение каждые 30 минут
+            </div>
+            <div className="space-y-2 max-h-[60vh] overflow-y-auto">
+              {historyList.map((h) => (
+                <div key={h.id} className="p-3 bg-slate-50 rounded-lg">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="text-sm font-medium">
+                        {new Date(h.created_at).toLocaleString("ru")}
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        {h.auto_save ? "Автосохранение" : "Ручное сохранение"}
+                      </div>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => restoreHistory(h.id)}
+                    >
+                      Восстановить
+                    </Button>
+                  </div>
+                </div>
+              ))}
+              {historyList.length === 0 && (
+                <p className="text-center text-muted-foreground py-4">
+                  История пуста
+                </p>
+              )}
+            </div>
+          </div>
+        </SheetContent>
+      </Sheet>
 
       {/* Stats Summary with Filter */}
       {stats && (
