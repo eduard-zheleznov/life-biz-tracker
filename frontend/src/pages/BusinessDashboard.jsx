@@ -823,6 +823,72 @@ export default function BusinessDashboard() {
           </div>
         </SheetContent>
       </Sheet>
+
+      {/* Reflection Sheet */}
+      <Sheet open={reflectionSheetOpen} onOpenChange={setReflectionSheetOpen}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-2">
+              <MessageSquare className="w-5 h-5" />
+              Рефлексия
+            </SheetTitle>
+          </SheetHeader>
+          {selectedIndicator && (
+            <div className="mt-4 space-y-4">
+              <div className="p-3 bg-slate-100 rounded-lg">
+                <div className="text-sm font-medium">{selectedIndicator.name}</div>
+                <div className="text-xs text-muted-foreground mt-1">
+                  {formatNumber(selectedIndicator.accumulated_value)} из {formatNumber(selectedIndicator.yearly_goal)}
+                </div>
+              </div>
+              
+              <div className="space-y-2">
+                <Textarea
+                  placeholder="Запишите свои мысли, что получилось, что не получилось..."
+                  value={newReflection}
+                  onChange={(e) => setNewReflection(e.target.value)}
+                  className="min-h-[100px]"
+                />
+                <Button 
+                  onClick={createReflection} 
+                  className="w-full"
+                  disabled={!newReflection.trim()}
+                >
+                  Добавить запись
+                </Button>
+              </div>
+
+              <div className="space-y-2 max-h-[50vh] overflow-y-auto">
+                {reflections.map((r) => (
+                  <div key={r.id} className="p-3 bg-slate-50 rounded-lg">
+                    <p className="text-sm whitespace-pre-wrap">{r.text}</p>
+                    <div className="flex items-center justify-between mt-2">
+                      <span className="text-xs text-muted-foreground">
+                        {new Date(r.created_at).toLocaleString("ru")}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <Checkbox
+                          id={`decision-${r.id}`}
+                          checked={r.decision_made}
+                          onCheckedChange={() => toggleReflectionDecision(r.id, r.decision_made)}
+                        />
+                        <label htmlFor={`decision-${r.id}`} className="text-xs text-muted-foreground">
+                          Решение принято
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                {reflections.length === 0 && (
+                  <p className="text-center text-muted-foreground text-sm py-4">
+                    Записей пока нет
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }
