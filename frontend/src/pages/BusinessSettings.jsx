@@ -75,6 +75,149 @@ const PERIOD_OPTIONS = [
   { value: "custom", label: "Вписать своё (дни)" },
 ];
 
+// Sortable Sphere Item Component
+function SortableSphereItem({ sphere, indicators, onEdit, onDelete, editingSphereId, editingSphereValue, setEditingSphereValue, saveSphereName }) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: sphere.id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className="flex items-center gap-2 p-2 bg-slate-100 rounded-lg"
+    >
+      <button
+        {...attributes}
+        {...listeners}
+        className="cursor-grab active:cursor-grabbing touch-none"
+      >
+        <GripVertical className="w-4 h-4 text-muted-foreground shrink-0" />
+      </button>
+      {editingSphereId === sphere.id ? (
+        <Input
+          value={editingSphereValue}
+          onChange={(e) => setEditingSphereValue(e.target.value)}
+          onBlur={() => saveSphereName(sphere.id)}
+          onKeyDown={(e) => e.key === "Enter" && saveSphereName(sphere.id)}
+          autoFocus
+          className="flex-1 h-8"
+          style={{ fontSize: '16px' }}
+        />
+      ) : (
+        <span
+          className="flex-1 text-sm cursor-pointer"
+          onClick={() => onEdit(sphere)}
+        >
+          {sphere.name}
+        </span>
+      )}
+      <span className="text-xs text-muted-foreground">
+        {indicators.filter((i) => i.sphere_id === sphere.id).length}
+      </span>
+      <AlertDialog>
+        <AlertDialogTrigger asChild>
+          <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive">
+            <Trash2 className="w-4 h-4" />
+          </Button>
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Удалить сферу?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Все показатели в этой сфере будут удалены.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Отмена</AlertDialogCancel>
+            <AlertDialogAction onClick={() => onDelete(sphere.id)}>
+              Удалить
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
+// Sortable Indicator Item Component
+function SortableIndicatorItem({ indicator, onDelete }) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: indicator.id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className="flex items-center gap-2 p-2 bg-white rounded-lg border border-border/50"
+    >
+      <button
+        {...attributes}
+        {...listeners}
+        className="cursor-grab active:cursor-grabbing touch-none"
+      >
+        <GripVertical className="w-4 h-4 text-muted-foreground shrink-0" />
+      </button>
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-1.5">
+          <span className="text-sm font-medium truncate">{indicator.name}</span>
+          {indicator.input_type === "formula" && (
+            <Calculator className="w-3 h-3 text-blue-500 shrink-0" />
+          )}
+        </div>
+        <div className="text-xs text-muted-foreground">
+          {indicator.yearly_goal > 0 && `Цель: ${indicator.yearly_goal} ${indicator.unit}`}
+          {indicator.reference_value && ` | Реф: ${indicator.reference_value}`}
+        </div>
+      </div>
+      <AlertDialog>
+        <AlertDialogTrigger asChild>
+          <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive shrink-0">
+            <Trash2 className="w-4 h-4" />
+          </Button>
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Удалить показатель?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Это действие нельзя отменить.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Отмена</AlertDialogCancel>
+            <AlertDialogAction onClick={() => onDelete(indicator.id)}>
+              Удалить
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+];
+
 export default function BusinessSettings() {
   const navigate = useNavigate();
   const { user } = useAuth();
