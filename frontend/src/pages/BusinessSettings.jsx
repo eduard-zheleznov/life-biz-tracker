@@ -291,6 +291,64 @@ export default function BusinessSettings() {
       .filter((v) => !isNaN(v) && v > 0);
   };
 
+  // DnD sensors
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: {
+        distance: 8,
+      },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
+
+  // Handle sphere drag end
+  const handleSphereDragEnd = async (event) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+
+    const oldIndex = spheres.findIndex((s) => s.id === active.id);
+    const newIndex = spheres.findIndex((s) => s.id === over.id);
+
+    const newSpheres = arrayMove(spheres, oldIndex, newIndex);
+    setSpheres(newSpheres);
+
+    // Update order on server
+    try {
+      const items = newSpheres.map((s, i) => ({ id: s.id, order: i }));
+      await axios.post(`${API}/spheres/reorder`, { items });
+    } catch (error) {
+      toast.error("Ошибка сохранения порядка");
+      fetchData();
+    }
+  };
+
+  // Handle indicator drag end
+  const handleIndicatorDragEnd = async (event, sphereId) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+
+    const sphereIndicators = indicators.filter((i) => i.sphere_id === sphereId);
+    const oldIndex = sphereIndicators.findIndex((i) => i.id === active.id);
+    const newIndex = sphereIndicators.findIndex((i) => i.id === over.id);
+
+    const newSphereIndicators = arrayMove(sphereIndicators, oldIndex, newIndex);
+    
+    // Update local state
+    const otherIndicators = indicators.filter((i) => i.sphere_id !== sphereId);
+    setIndicators([...otherIndicators, ...newSphereIndicators]);
+
+    // Update order on server
+    try {
+      const items = newSphereIndicators.map((ind, i) => ({ id: ind.id, order: i }));
+      await axios.post(`${API}/indicators/reorder`, { items });
+    } catch (error) {
+      toast.error("Ошибка сохранения порядка");
+      fetchData();
+    }
+  };
+
   // Sphere CRUD
   const createSphere = async () => {
     if (!newSphere.name.trim()) {
