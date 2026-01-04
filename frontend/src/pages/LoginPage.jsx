@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate, Navigate } from "react-router-dom";
 import { useAuth } from "../App";
 import { Button } from "../components/ui/button";
@@ -7,17 +7,67 @@ import { Label } from "../components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogClose } from "../components/ui/dialog";
+import { Checkbox } from "../components/ui/checkbox";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import axios from "axios";
 import { API } from "../App";
+
+// Animated title component
+function AnimatedTitle() {
+  const [text, setText] = useState("сфер жизни");
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [loopNum, setLoopNum] = useState(0);
+  const [typingSpeed, setTypingSpeed] = useState(100);
+
+  const words = ["сфер жизни", "бизнеса"];
+
+  useEffect(() => {
+    const handleTyping = () => {
+      const i = loopNum % words.length;
+      const fullText = words[i];
+
+      setText(
+        isDeleting
+          ? fullText.substring(0, text.length - 1)
+          : fullText.substring(0, text.length + 1)
+      );
+
+      setTypingSpeed(isDeleting ? 50 : 100);
+
+      if (!isDeleting && text === fullText) {
+        setTimeout(() => setIsDeleting(true), 2000);
+      } else if (isDeleting && text === "") {
+        setIsDeleting(false);
+        setLoopNum(loopNum + 1);
+      }
+    };
+
+    const timer = setTimeout(handleTyping, typingSpeed);
+    return () => clearTimeout(timer);
+  }, [text, isDeleting, loopNum, typingSpeed]);
+
+  return (
+    <span className="inline-flex items-center">
+      <span>Трекер </span>
+      <span className="text-primary min-w-[120px]">{text}</span>
+      <span className="animate-pulse ml-0.5">|</span>
+    </span>
+  );
+}
 
 export default function LoginPage() {
   const { user, login, register } = useAuth();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [loginData, setLoginData] = useState({ username: "", password: "" });
-  const [registerData, setRegisterData] = useState({ username: "", password: "", confirmPassword: "", passwordHint: "" });
+  const [registerData, setRegisterData] = useState({ 
+    username: "", 
+    password: "", 
+    confirmPassword: "", 
+    passwordHint: "",
+    workspaces: ["life"]
+  });
   const [resetData, setResetData] = useState({ username: "", hint: "", newPassword: "", newPasswordHint: "" });
   const [showResetDialog, setShowResetDialog] = useState(false);
   const [hintLoaded, setHintLoaded] = useState(false);
@@ -57,14 +107,34 @@ export default function LoginPage() {
       toast.error("Пароль должен быть не менее 4 символов");
       return;
     }
+    if (registerData.workspaces.length === 0) {
+      toast.error("Выберите хотя бы один кабинет");
+      return;
+    }
     setLoading(true);
-    const result = await register(registerData.username, registerData.password, registerData.passwordHint);
+    const result = await register(
+      registerData.username, 
+      registerData.password, 
+      registerData.passwordHint,
+      registerData.workspaces
+    );
     setLoading(false);
     if (result.success) {
       toast.success("Аккаунт создан!");
       navigate("/");
     } else {
       toast.error(result.error);
+    }
+  };
+
+  const toggleWorkspace = (workspace) => {
+    const current = registerData.workspaces;
+    if (current.includes(workspace)) {
+      if (current.length > 1) {
+        setRegisterData({ ...registerData, workspaces: current.filter(w => w !== workspace) });
+      }
+    } else {
+      setRegisterData({ ...registerData, workspaces: [...current, workspace] });
     }
   };
 
@@ -121,7 +191,9 @@ export default function LoginPage() {
             <div className="w-2.5 h-2.5 rounded-full bg-rose-500" />
             <div className="w-2.5 h-2.5 rounded-full bg-blue-500" />
           </div>
-          <CardTitle className="text-xl font-bold">Трекер сфер жизни</CardTitle>
+          <CardTitle className="text-xl font-bold">
+            <AnimatedTitle />
+          </CardTitle>
           <CardDescription className="text-xs">Отслеживайте прогресс по показателям</CardDescription>
         </CardHeader>
         <CardContent>
@@ -275,17 +347,49 @@ export default function LoginPage() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="register-hint" className="text-xs">Подсказка для пароля (на случай если забудете)</Label>
+                  <Label htmlFor="register-hint" className="text-xs">Подсказка для пароля</Label>
                   <Input
                     id="register-hint"
                     type="text"
-                    placeholder="Подсказка для себя"
+                    placeholder="На случай если забудете"
                     value={registerData.passwordHint}
                     onChange={(e) => setRegisterData({ ...registerData, passwordHint: e.target.value })}
                     className="h-9"
                     style={{ fontSize: '16px' }}
                   />
                 </div>
+                
+                {/* Workspace selection */}
+                <div className="space-y-2">
+                  <Label className="text-xs">Выберите кабинеты</Label>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => toggleWorkspace("life")}
+                      className={`flex-1 p-3 rounded-lg border-2 text-center transition-all ${
+                        registerData.workspaces.includes("life")
+                          ? "border-emerald-500 bg-emerald-50"
+                          : "border-border hover:border-emerald-300"
+                      }`}
+                    >
+                      <div className="text-lg mb-1">🌱</div>
+                      <div className="text-xs font-medium">Сферы жизни</div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleWorkspace("business")}
+                      className={`flex-1 p-3 rounded-lg border-2 text-center transition-all ${
+                        registerData.workspaces.includes("business")
+                          ? "border-blue-500 bg-blue-50"
+                          : "border-border hover:border-blue-300"
+                      }`}
+                    >
+                      <div className="text-lg mb-1">💼</div>
+                      <div className="text-xs font-medium">Бизнес</div>
+                    </button>
+                  </div>
+                </div>
+                
                 <Button 
                   type="submit" 
                   className="w-full rounded-full h-9" 
