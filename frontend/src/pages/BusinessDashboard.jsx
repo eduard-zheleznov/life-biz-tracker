@@ -514,20 +514,20 @@ export default function BusinessDashboard() {
                           "bg-slate-50"
                         }`}
                       >
-                        {/* Row 1: Name + indicators */}
+                        {/* Row 1: Reflection + Note + Name + Status */}
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                            <div className={`w-2 h-2 rounded-full shrink-0 ${getStatusColor(indicator.status)}`} />
-                            <span className="text-xs font-medium truncate">{indicator.name}</span>
-                            {indicator.input_type === "formula" && (
-                              <Calculator className="w-3 h-3 text-blue-500 shrink-0" />
-                            )}
-                          </div>
-                          <div className="flex items-center gap-1 shrink-0">
+                            {/* Reflection button */}
+                            <button
+                              onClick={() => openReflectionSheet(indicator)}
+                              className="text-muted-foreground hover:text-foreground shrink-0"
+                            >
+                              <MessageSquare className="w-3.5 h-3.5" />
+                            </button>
                             {indicator.note && (
                               <Popover>
                                 <PopoverTrigger asChild>
-                                  <button className="text-muted-foreground hover:text-foreground">
+                                  <button className="text-muted-foreground hover:text-foreground shrink-0">
                                     <Info className="w-3.5 h-3.5" />
                                   </button>
                                 </PopoverTrigger>
@@ -535,6 +535,11 @@ export default function BusinessDashboard() {
                                   {indicator.note}
                                 </PopoverContent>
                               </Popover>
+                            )}
+                            <div className={`w-2 h-2 rounded-full shrink-0 ${getStatusColor(indicator.status)}`} />
+                            <span className="text-xs font-medium truncate">{indicator.name}</span>
+                            {indicator.input_type === "formula" && (
+                              <Calculator className="w-3 h-3 text-blue-500 shrink-0" />
                             )}
                           </div>
                         </div>
@@ -596,6 +601,28 @@ export default function BusinessDashboard() {
                                     {formatNumber(step)}
                                   </button>
                                 ))}
+                                {indicator.quick_steps?.length > 4 && (
+                                  <Popover>
+                                    <PopoverTrigger asChild>
+                                      <button className="h-7 w-7 rounded-full text-xs font-medium bg-white/80 hover:bg-white flex items-center justify-center shrink-0">
+                                        <MoreHorizontal className="w-3.5 h-3.5" />
+                                      </button>
+                                    </PopoverTrigger>
+                                    <PopoverContent className="w-auto p-2">
+                                      <div className="flex gap-1 flex-wrap">
+                                        {indicator.quick_steps?.slice(4).map((step) => (
+                                          <button
+                                            key={step}
+                                            onClick={() => handleQuickAdd(indicator.id, step)}
+                                            className="h-7 min-w-[32px] px-2 rounded-full text-xs font-medium bg-secondary hover:bg-secondary/80 active:bg-primary active:text-primary-foreground transition-all"
+                                          >
+                                            {formatNumber(step)}
+                                          </button>
+                                        ))}
+                                      </div>
+                                    </PopoverContent>
+                                  </Popover>
+                                )}
                               </div>
                             </>
                           )}
@@ -607,21 +634,72 @@ export default function BusinessDashboard() {
                             </div>
                           )}
 
-                          {/* Value display */}
-                          <div className="flex items-center gap-0.5 shrink-0">
-                            <span className="font-bold text-sm tabular-nums">
-                              {formatNumber(indicator.accumulated_value)}
-                            </span>
-                            {indicator.reference_value ? (
-                              <span className="text-[10px] text-muted-foreground">
-                                vs {formatNumber(indicator.reference_value)}
+                          {/* Value display with edit capability */}
+                          {editingValue === indicator.id ? (
+                            <div className="flex items-center gap-1 shrink-0">
+                              <Input
+                                type="number"
+                                step="0.1"
+                                inputMode="decimal"
+                                defaultValue=""
+                                placeholder="0"
+                                className="w-16 h-7 text-xs"
+                                style={{ fontSize: '16px' }}
+                                autoFocus
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    const input = e.target;
+                                    const val = parseFloat(input.value);
+                                    if (!isNaN(val)) {
+                                      handleManualValueUpdate(indicator.id, val, true);
+                                    } else {
+                                      setEditingValue(null);
+                                    }
+                                  }
+                                  if (e.key === "Escape") setEditingValue(null);
+                                }}
+                              />
+                              <button
+                                onClick={() => {
+                                  const input = document.querySelector(`input[type="number"]`);
+                                  const val = parseFloat(input?.value);
+                                  if (!isNaN(val)) {
+                                    handleManualValueUpdate(indicator.id, val, true);
+                                  } else {
+                                    setEditingValue(null);
+                                  }
+                                }}
+                                className="text-xs px-1.5 py-0.5 bg-blue-100 text-blue-700 rounded hover:bg-blue-200"
+                              >
+                                +
+                              </button>
+                              <button
+                                onClick={() => setEditingValue(null)}
+                                className="text-xs px-1.5 py-0.5 bg-slate-100 rounded hover:bg-slate-200"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              onClick={() => indicator.input_type !== "formula" && setEditingValue(indicator.id)}
+                              className={`flex items-center gap-0.5 shrink-0 ${indicator.input_type !== "formula" ? "hover:bg-white/50 rounded px-1 -mx-1" : ""}`}
+                              disabled={indicator.input_type === "formula"}
+                            >
+                              <span className="font-bold text-sm tabular-nums">
+                                {formatNumber(indicator.accumulated_value)}
                               </span>
-                            ) : indicator.yearly_goal > 0 && (
-                              <span className="text-[10px] text-muted-foreground">
-                                из {formatNumber(indicator.yearly_goal)}
-                              </span>
-                            )}
-                          </div>
+                              {indicator.reference_value ? (
+                                <span className="text-[10px] text-muted-foreground">
+                                  vs {formatNumber(indicator.reference_value)}
+                                </span>
+                              ) : indicator.yearly_goal > 0 && (
+                                <span className="text-[10px] text-muted-foreground">
+                                  из {formatNumber(indicator.yearly_goal)}
+                                </span>
+                              )}
+                            </button>
+                          )}
                         </div>
 
                         {/* Row 3: Progress */}
@@ -639,6 +717,11 @@ export default function BusinessDashboard() {
                           <span className="text-[10px] text-muted-foreground whitespace-nowrap">
                             {indicator.progress_text}
                           </span>
+                          {indicator.daily_rate > 0 && (
+                            <span className="text-[10px] text-muted-foreground whitespace-nowrap">
+                              {formatNumber(indicator.daily_rate)}/д
+                            </span>
+                          )}
                         </div>
                       </div>
                     ))}
