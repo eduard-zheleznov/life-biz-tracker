@@ -216,7 +216,7 @@ function SortableIndicatorItem({ indicator, onDelete }) {
       </AlertDialog>
     </div>
   );
-];
+}
 
 export default function BusinessSettings() {
   const navigate = useNavigate();
