@@ -605,6 +605,7 @@ export default function BusinessSettings() {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-base">Сферы бизнеса</CardTitle>
+            <CardDescription className="text-xs">Перетаскивайте для изменения порядка</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="flex gap-2">
@@ -621,61 +622,35 @@ export default function BusinessSettings() {
               </Button>
             </div>
 
-            <div className="space-y-1.5">
-              {spheres.map((sphere) => (
-                <div
-                  key={sphere.id}
-                  className="flex items-center gap-2 p-2 bg-slate-100 rounded-lg"
-                >
-                  <GripVertical className="w-4 h-4 text-muted-foreground shrink-0" />
-                  {editingSphereId === sphere.id ? (
-                    <Input
-                      value={editingSphereValue}
-                      onChange={(e) => setEditingSphereValue(e.target.value)}
-                      onBlur={() => saveSphereName(sphere.id)}
-                      onKeyDown={(e) => e.key === "Enter" && saveSphereName(sphere.id)}
-                      autoFocus
-                      className="flex-1 h-8"
-                      style={{ fontSize: '16px' }}
-                    />
-                  ) : (
-                    <span
-                      className="flex-1 text-sm cursor-pointer"
-                      onClick={() => {
-                        setEditingSphereId(sphere.id);
-                        setEditingSphereValue(sphere.name);
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              onDragEnd={handleSphereDragEnd}
+            >
+              <SortableContext
+                items={spheres.map(s => s.id)}
+                strategy={verticalListSortingStrategy}
+              >
+                <div className="space-y-1.5">
+                  {spheres.map((sphere) => (
+                    <SortableSphereItem
+                      key={sphere.id}
+                      sphere={sphere}
+                      indicators={indicators}
+                      onEdit={(s) => {
+                        setEditingSphereId(s.id);
+                        setEditingSphereValue(s.name);
                       }}
-                    >
-                      {sphere.name}
-                    </span>
-                  )}
-                  <span className="text-xs text-muted-foreground">
-                    {indicators.filter((i) => i.sphere_id === sphere.id).length}
-                  </span>
-                  <AlertDialog>
-                    <AlertDialogTrigger asChild>
-                      <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive">
-                        <Trash2 className="w-4 h-4" />
-                      </Button>
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                      <AlertDialogHeader>
-                        <AlertDialogTitle>Удалить сферу?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                          Все показатели в этой сфере будут удалены.
-                        </AlertDialogDescription>
-                      </AlertDialogHeader>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>Отмена</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => deleteSphere(sphere.id)}>
-                          Удалить
-                        </AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
+                      onDelete={deleteSphere}
+                      editingSphereId={editingSphereId}
+                      editingSphereValue={editingSphereValue}
+                      setEditingSphereValue={setEditingSphereValue}
+                      saveSphereName={saveSphereName}
+                    />
+                  ))}
                 </div>
-              ))}
-            </div>
+              </SortableContext>
+            </DndContext>
           </CardContent>
         </Card>
 
