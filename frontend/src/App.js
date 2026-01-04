@@ -5,6 +5,8 @@ import { Toaster, toast } from "sonner";
 import LoginPage from "./pages/LoginPage";
 import DashboardPage from "./pages/DashboardPage";
 import SettingsPage from "./pages/SettingsPage";
+import BusinessDashboard from "./pages/BusinessDashboard";
+import BusinessSettings from "./pages/BusinessSettings";
 import "./App.css";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
@@ -14,6 +16,10 @@ export const API = `${BACKEND_URL}/api`;
 const AuthContext = createContext(null);
 
 export const useAuth = () => useContext(AuthContext);
+
+// Workspace Context
+const WorkspaceContext = createContext(null);
+export const useWorkspace = () => useContext(WorkspaceContext);
 
 // Axios interceptor for auth
 axios.interceptors.request.use((config) => {
@@ -67,9 +73,14 @@ function AuthProvider({ children }) {
     }
   };
 
-  const register = async (username, password, passwordHint = "") => {
+  const register = async (username, password, passwordHint = "", workspaces = ["life"]) => {
     try {
-      const res = await axios.post(`${API}/auth/register`, { username, password, password_hint: passwordHint });
+      const res = await axios.post(`${API}/auth/register`, { 
+        username, 
+        password, 
+        password_hint: passwordHint,
+        workspaces 
+      });
       localStorage.setItem("token", res.data.token);
       setUser(res.data.user);
       return { success: true };
@@ -80,6 +91,8 @@ function AuthProvider({ children }) {
 
   const logout = () => {
     localStorage.removeItem("token");
+    localStorage.removeItem("currentWorkspace");
+    localStorage.removeItem("currentBusinessId");
     setUser(null);
   };
 
@@ -87,10 +100,72 @@ function AuthProvider({ children }) {
     setUser((prev) => ({ ...prev, ...data }));
   };
 
+  const addWorkspace = async (workspace) => {
+    try {
+      await axios.post(`${API}/auth/add-workspace?workspace=${workspace}`);
+      const workspaces = [...(user.workspaces || ["life"]), workspace];
+      setUser((prev) => ({ ...prev, workspaces }));
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.detail || "Failed to add workspace" };
+    }
+  };
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, updateUser }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, updateUser, addWorkspace }}>
       {children}
     </AuthContext.Provider>
+  );
+}
+
+function WorkspaceProvider({ children }) {
+  const [workspace, setWorkspace] = useState(localStorage.getItem("currentWorkspace") || "life");
+  const [businessId, setBusinessId] = useState(localStorage.getItem("currentBusinessId") || null);
+  const [businesses, setBusinesses] = useState([]);
+
+  const switchWorkspace = (ws) => {
+    setWorkspace(ws);
+    localStorage.setItem("currentWorkspace", ws);
+    if (ws === "life") {
+      setBusinessId(null);
+      localStorage.removeItem("currentBusinessId");
+    }
+  };
+
+  const switchBusiness = (id) => {
+    setBusinessId(id);
+    if (id) {
+      localStorage.setItem("currentBusinessId", id);
+    } else {
+      localStorage.removeItem("currentBusinessId");
+    }
+  };
+
+  const loadBusinesses = async () => {
+    try {
+      const res = await axios.get(`${API}/businesses`);
+      setBusinesses(res.data);
+      // If no business selected but we have businesses, select first one
+      if (!businessId && res.data.length > 0) {
+        switchBusiness(res.data[0].id);
+      }
+      return res.data;
+    } catch (e) {
+      return [];
+    }
+  };
+
+  return (
+    <WorkspaceContext.Provider value={{ 
+      workspace, 
+      businessId, 
+      businesses,
+      switchWorkspace, 
+      switchBusiness,
+      loadBusinesses
+    }}>
+      {children}
+    </WorkspaceContext.Provider>
   );
 }
 
@@ -112,28 +187,46 @@ function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <div className="App min-h-screen bg-background noise-bg">
-          <Routes>
-            <Route path="/login" element={<LoginPage />} />
-            <Route
-              path="/"
-              element={
-                <PrivateRoute>
-                  <DashboardPage />
-                </PrivateRoute>
-              }
-            />
-            <Route
-              path="/settings"
-              element={
-                <PrivateRoute>
-                  <SettingsPage />
-                </PrivateRoute>
-              }
-            />
-          </Routes>
-          <Toaster position="top-center" richColors closeButton />
-        </div>
+        <WorkspaceProvider>
+          <div className="App min-h-screen bg-background noise-bg">
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route
+                path="/"
+                element={
+                  <PrivateRoute>
+                    <DashboardPage />
+                  </PrivateRoute>
+                }
+              />
+              <Route
+                path="/settings"
+                element={
+                  <PrivateRoute>
+                    <SettingsPage />
+                  </PrivateRoute>
+                }
+              />
+              <Route
+                path="/business"
+                element={
+                  <PrivateRoute>
+                    <BusinessDashboard />
+                  </PrivateRoute>
+                }
+              />
+              <Route
+                path="/business/settings"
+                element={
+                  <PrivateRoute>
+                    <BusinessSettings />
+                  </PrivateRoute>
+                }
+              />
+            </Routes>
+            <Toaster position="top-center" richColors closeButton />
+          </div>
+        </WorkspaceProvider>
       </AuthProvider>
     </BrowserRouter>
   );
