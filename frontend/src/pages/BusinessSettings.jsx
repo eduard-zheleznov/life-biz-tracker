@@ -151,8 +151,8 @@ function SortableSphereItem({ sphere, indicators, onEdit, onDelete, editingSpher
   );
 }
 
-// Sortable Indicator Item Component
-function SortableIndicatorItem({ indicator, onDelete }) {
+// Sortable Indicator Item with Edit
+function SortableIndicatorItemWithEdit({ indicator, allIndicators, onDelete, onUpdate }) {
   const {
     attributes,
     listeners,
@@ -172,7 +172,7 @@ function SortableIndicatorItem({ indicator, onDelete }) {
     <div
       ref={setNodeRef}
       style={style}
-      className="flex items-center gap-2 p-2 bg-white rounded-lg border border-border/50"
+      className="flex items-center gap-2 p-2.5 bg-slate-100 rounded-lg"
     >
       <button
         {...attributes}
@@ -181,29 +181,52 @@ function SortableIndicatorItem({ indicator, onDelete }) {
       >
         <GripVertical className="w-4 h-4 text-muted-foreground shrink-0" />
       </button>
+      
       <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1">
           <span className="text-sm font-medium truncate">{indicator.name}</span>
           {indicator.input_type === "formula" && (
             <Calculator className="w-3 h-3 text-blue-500 shrink-0" />
           )}
         </div>
         <div className="text-xs text-muted-foreground">
-          {indicator.yearly_goal > 0 && `Цель: ${indicator.yearly_goal} ${indicator.unit}`}
-          {indicator.reference_value && ` | Реф: ${indicator.reference_value}`}
+          {indicator.input_type === "formula" 
+            ? "Формула" 
+            : `Цель: ${indicator.yearly_goal} ${indicator.unit}`
+          }
         </div>
       </div>
+      
+      <Dialog>
+        <DialogTrigger asChild>
+          <Button variant="ghost" size="icon" className="h-8 w-8">
+            <Edit2 className="w-3.5 h-3.5" />
+          </Button>
+        </DialogTrigger>
+        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Редактировать</DialogTitle>
+            <DialogDescription>{indicator.name}</DialogDescription>
+          </DialogHeader>
+          <EditIndicatorForm
+            indicator={indicator}
+            allIndicators={allIndicators}
+            onSave={(data) => onUpdate(indicator.id, data)}
+          />
+        </DialogContent>
+      </Dialog>
+      
       <AlertDialog>
         <AlertDialogTrigger asChild>
           <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive shrink-0">
-            <Trash2 className="w-4 h-4" />
+            <Trash2 className="w-3.5 h-3.5" />
           </Button>
         </AlertDialogTrigger>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Удалить показатель?</AlertDialogTitle>
             <AlertDialogDescription>
-              Это действие нельзя отменить.
+              Данные будут удалены безвозвратно.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
