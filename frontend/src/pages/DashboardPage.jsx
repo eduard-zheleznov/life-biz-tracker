@@ -259,13 +259,6 @@ export default function DashboardPage() {
     }
   };
 
-  const handleInstructionsOpen = () => {
-    setInstructionsOpen(true);
-    if (!user?.seen_instructions) {
-      markInstructionsSeen();
-    }
-  };
-
   const getStatusColor = (status) => {
     switch (status) {
       case "green": return "bg-emerald-500";
