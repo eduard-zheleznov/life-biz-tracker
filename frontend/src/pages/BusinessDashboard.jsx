@@ -76,6 +76,16 @@ export default function BusinessDashboard() {
   const [showNewBusinessDialog, setShowNewBusinessDialog] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyList, setHistoryList] = useState([]);
+  const [instructionsOpen, setInstructionsOpen] = useState(false);
+
+  const markBusinessInstructionsSeen = async () => {
+    try {
+      await axios.post(`${API}/auth/mark-instructions-seen?workspace=business`);
+      updateUser({ seen_instructions_business: true });
+    } catch (e) {
+      // ignore
+    }
+  };
 
   const fetchData = useCallback(async () => {
     if (!businessId) {
