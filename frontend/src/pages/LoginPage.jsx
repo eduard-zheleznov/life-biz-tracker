@@ -285,7 +285,7 @@ export default function LoginPage() {
                   {loading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
                   Войти
                 </Button>
-                <Dialog open={showResetDialog} onOpenChange={setShowResetDialog}>
+                <Dialog open={showResetDialog} onOpenChange={closeResetDialog}>
                   <DialogTrigger asChild>
                     <button type="button" className="w-full text-xs text-muted-foreground hover:text-foreground text-center">
                       Забыли пароль?
@@ -296,7 +296,8 @@ export default function LoginPage() {
                       <DialogTitle>Восстановление пароля</DialogTitle>
                     </DialogHeader>
                     <div className="space-y-3">
-                      {!hintLoaded ? (
+                      {/* Step 1: Enter username */}
+                      {resetStep === 1 && (
                         <>
                           <div className="space-y-1">
                             <Label className="text-xs">Логин</Label>
@@ -312,11 +313,40 @@ export default function LoginPage() {
                             Показать подсказку
                           </Button>
                         </>
-                      ) : (
+                      )}
+                      
+                      {/* Step 2: Verify old password */}
+                      {resetStep === 2 && (
                         <>
                           <div className="p-3 bg-slate-100 rounded-lg">
                             <p className="text-xs text-muted-foreground">Ваша подсказка:</p>
                             <p className="text-sm font-medium">{resetData.hint}</p>
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-xs">Введите текущий пароль</Label>
+                            <Input
+                              type="password"
+                              value={resetData.oldPassword}
+                              onChange={(e) => setResetData({ ...resetData, oldPassword: e.target.value })}
+                              className="h-9"
+                              style={{ fontSize: '16px' }}
+                              placeholder="Текущий пароль"
+                            />
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            Используя подсказку, вспомните и введите текущий пароль
+                          </p>
+                          <Button onClick={verifyOldPassword} className="w-full rounded-full h-9">
+                            Подтвердить
+                          </Button>
+                        </>
+                      )}
+                      
+                      {/* Step 3: Set new password */}
+                      {resetStep === 3 && (
+                        <>
+                          <div className="p-3 bg-green-50 rounded-lg">
+                            <p className="text-xs text-green-700">✓ Пароль подтверждён</p>
                           </div>
                           <div className="space-y-1">
                             <Label className="text-xs">Новый пароль</Label>
@@ -327,6 +357,17 @@ export default function LoginPage() {
                               className="h-9"
                               style={{ fontSize: '16px' }}
                               placeholder="Введите новый пароль"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-xs">Подтвердите новый пароль</Label>
+                            <Input
+                              type="password"
+                              value={resetData.confirmNewPassword}
+                              onChange={(e) => setResetData({ ...resetData, confirmNewPassword: e.target.value })}
+                              className="h-9"
+                              style={{ fontSize: '16px' }}
+                              placeholder="Повторите новый пароль"
                             />
                           </div>
                           <div className="space-y-1">
