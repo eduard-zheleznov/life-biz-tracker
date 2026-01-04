@@ -9,6 +9,8 @@ import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Textarea } from "../components/ui/textarea";
 import { Separator } from "../components/ui/separator";
+import { Switch } from "../components/ui/switch";
+import { Checkbox } from "../components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -31,6 +33,13 @@ import {
   AlertDialogTrigger,
 } from "../components/ui/alert-dialog";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../components/ui/select";
+import {
   ArrowLeft,
   Plus,
   Trash2,
@@ -43,6 +52,16 @@ import {
   X,
   ExternalLink,
 } from "lucide-react";
+
+const UNIT_OPTIONS = ["Часы", "Минуты", "Штуки", "Дни", "Деньги"];
+const PERIOD_OPTIONS = [
+  { value: "year", label: "До конца года" },
+  { value: "quarter", label: "До конца квартала" },
+  { value: "month", label: "До конца месяца" },
+  { value: "week", label: "До конца недели" },
+  { value: "custom", label: "Вписать своё (дни)" },
+];
+const NOTIFICATION_TIMES = ["06:00", "09:00", "12:00", "14:00", "18:00", "20:00", "22:00"];
 
 export default function SettingsPage() {
   const navigate = useNavigate();
@@ -57,21 +76,31 @@ export default function SettingsPage() {
     name: "",
     sphere_id: "",
     note: "",
-    unit: "шт",
+    unit: "Штуки",
+    customUnit: "",
     yearly_goal: 100,
+    goal_period: "year",
+    goal_period_days: null,
     quick_steps: "0.1 0.5 1 5 10",
   });
   const [telegramChatId, setTelegramChatId] = useState("");
   const [testingTelegram, setTestingTelegram] = useState(false);
+  const [notificationSettings, setNotificationSettings] = useState({
+    enabled: true,
+    times: ["09:00"],
+    statuses: ["red"],
+  });
 
   const fetchData = useCallback(async () => {
     try {
-      const [spheresRes, indicatorsRes] = await Promise.all([
+      const [spheresRes, indicatorsRes, notifRes] = await Promise.all([
         axios.get(`${API}/spheres`),
         axios.get(`${API}/indicators`),
+        axios.get(`${API}/notification-settings`),
       ]);
       setSpheres(spheresRes.data);
       setIndicators(indicatorsRes.data);
+      setNotificationSettings(notifRes.data);
     } catch (error) {
       toast.error("Ошибка загрузки данных");
     } finally {
@@ -86,13 +115,10 @@ export default function SettingsPage() {
     }
   }, [fetchData, user]);
 
-  // Normalize quick steps input: replace commas with dots, then parse
   const normalizeQuickStepsInput = (value) => {
-    // Replace commas with dots for decimal numbers
     return value.replace(/,/g, '.');
   };
 
-  // Parse quick steps string to array
   const parseQuickSteps = (str) => {
     const normalized = normalizeQuickStepsInput(str);
     return normalized
@@ -101,12 +127,35 @@ export default function SettingsPage() {
       .filter((v) => !isNaN(v) && v > 0);
   };
 
-  // Handle quick steps input change with auto-replace comma to dot
   const handleQuickStepsChange = (value, setter, field = 'quick_steps') => {
     const normalized = normalizeQuickStepsInput(value);
     if (typeof setter === 'function') {
       setter((prev) => ({ ...prev, [field]: normalized }));
     }
+  };
+
+  // Notification settings
+  const updateNotificationSettings = async (newSettings) => {
+    try {
+      await axios.put(`${API}/notification-settings`, newSettings);
+      setNotificationSettings(newSettings);
+    } catch (error) {
+      toast.error("Ошибка сохранения");
+    }
+  };
+
+  const toggleNotificationTime = (time) => {
+    const times = notificationSettings.times.includes(time)
+      ? notificationSettings.times.filter(t => t !== time)
+      : [...notificationSettings.times, time];
+    updateNotificationSettings({ ...notificationSettings, times });
+  };
+
+  const toggleNotificationStatus = (status) => {
+    const statuses = notificationSettings.statuses.includes(status)
+      ? notificationSettings.statuses.filter(s => s !== status)
+      : [...notificationSettings.statuses, status];
+    updateNotificationSettings({ ...notificationSettings, statuses });
   };
 
   // Sphere CRUD
@@ -167,16 +216,21 @@ export default function SettingsPage() {
     }
     const quickStepsArray = parseQuickSteps(newIndicator.quick_steps);
     if (quickStepsArray.length === 0) {
-      toast.error("Добавьте хотя бы один шаг быстрого ввода");
+      toast.error("Добавьте хотя бы один вариант быстрого ввода");
       return;
     }
+    
+    const unit = newIndicator.unit === "custom" ? newIndicator.customUnit : newIndicator.unit;
+    
     try {
       const res = await axios.post(`${API}/indicators`, {
         name: newIndicator.name,
         sphere_id: newIndicator.sphere_id,
         note: newIndicator.note,
-        unit: newIndicator.unit,
+        unit: unit,
         yearly_goal: newIndicator.yearly_goal,
+        goal_period: newIndicator.goal_period,
+        goal_period_days: newIndicator.goal_period === "custom" ? newIndicator.goal_period_days : null,
         quick_steps: quickStepsArray,
         order: indicators.filter((i) => i.sphere_id === newIndicator.sphere_id).length,
       });
@@ -185,8 +239,11 @@ export default function SettingsPage() {
         name: "",
         sphere_id: "",
         note: "",
-        unit: "шт",
+        unit: "Штуки",
+        customUnit: "",
         yearly_goal: 100,
+        goal_period: "year",
+        goal_period_days: null,
         quick_steps: "0.1 0.5 1 5 10",
       });
       toast.success("Показатель создан");
@@ -285,16 +342,17 @@ export default function SettingsPage() {
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-base">
               <Bell className="w-4 h-4" />
-              Telegram уведомления
+              Уведомления в Telegram
             </CardTitle>
             <CardDescription className="text-xs">
-              Получайте уведомления о красных показателях
+              Получайте уведомления о показателях
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="space-y-4">
+            {/* Telegram connection */}
             <div className="space-y-2">
               <div className="flex flex-col gap-2">
-                <div className="flex gap-2">
+                <div className="flex gap-2 flex-wrap">
                   <a
                     href="https://t.me/Progress_Pro_bot"
                     target="_blank"
@@ -316,7 +374,7 @@ export default function SettingsPage() {
                 </div>
                 <div className="flex gap-2">
                   <Input
-                    placeholder="Введите Chat ID"
+                    placeholder="Chat ID"
                     value={telegramChatId}
                     onChange={(e) => setTelegramChatId(e.target.value)}
                     className="flex-1 h-9 text-sm"
@@ -358,6 +416,81 @@ export default function SettingsPage() {
                 </div>
               </div>
             </div>
+
+            {user?.telegram_chat_id && (
+              <>
+                <Separator />
+                
+                {/* Notification enabled toggle */}
+                <div className="flex items-center justify-between">
+                  <Label className="text-sm">Уведомления включены</Label>
+                  <Switch
+                    checked={notificationSettings.enabled}
+                    onCheckedChange={(checked) => updateNotificationSettings({
+                      ...notificationSettings,
+                      enabled: checked
+                    })}
+                  />
+                </div>
+
+                {/* Notification times */}
+                <div className="space-y-2">
+                  <Label className="text-xs text-muted-foreground">Время уведомлений</Label>
+                  <div className="flex flex-wrap gap-1">
+                    {NOTIFICATION_TIMES.map((time) => (
+                      <button
+                        key={time}
+                        onClick={() => toggleNotificationTime(time)}
+                        className={`px-2 py-1 text-xs rounded-full transition-colors ${
+                          notificationSettings.times.includes(time)
+                            ? "bg-primary text-primary-foreground"
+                            : "bg-slate-100 hover:bg-slate-200"
+                        }`}
+                      >
+                        {time}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Notification statuses */}
+                <div className="space-y-2">
+                  <Label className="text-xs text-muted-foreground">О каких статусах уведомлять</Label>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => toggleNotificationStatus("red")}
+                      className={`px-3 py-1.5 text-xs rounded-full flex items-center gap-1 transition-colors ${
+                        notificationSettings.statuses.includes("red")
+                          ? "bg-rose-500 text-white"
+                          : "bg-rose-50 text-rose-700"
+                      }`}
+                    >
+                      🔴 Критично
+                    </button>
+                    <button
+                      onClick={() => toggleNotificationStatus("yellow")}
+                      className={`px-3 py-1.5 text-xs rounded-full flex items-center gap-1 transition-colors ${
+                        notificationSettings.statuses.includes("yellow")
+                          ? "bg-amber-500 text-white"
+                          : "bg-amber-50 text-amber-700"
+                      }`}
+                    >
+                      🟡 Внимание
+                    </button>
+                    <button
+                      onClick={() => toggleNotificationStatus("blue")}
+                      className={`px-3 py-1.5 text-xs rounded-full flex items-center gap-1 transition-colors ${
+                        notificationSettings.statuses.includes("blue")
+                          ? "bg-blue-500 text-white"
+                          : "bg-blue-50 text-blue-700"
+                      }`}
+                    >
+                      🔵 Выше нормы
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
           </CardContent>
         </Card>
 
@@ -368,7 +501,6 @@ export default function SettingsPage() {
             <CardDescription className="text-xs">Группировка показателей</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            {/* Add new sphere */}
             <div className="flex gap-2">
               <Input
                 placeholder="Новая сфера"
@@ -387,7 +519,6 @@ export default function SettingsPage() {
 
             <Separator />
 
-            {/* Spheres list */}
             <div className="space-y-1.5">
               {spheres.map((sphere) => (
                 <div
@@ -423,14 +554,13 @@ export default function SettingsPage() {
                     size="icon"
                     className="h-8 w-8"
                     onClick={() => startEditingSphere(sphere)}
-                    data-testid={`edit-sphere-${sphere.id}`}
                   >
                     <Edit2 className="w-3.5 h-3.5" />
                   </Button>
                   
                   <AlertDialog>
                     <AlertDialogTrigger asChild>
-                      <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" data-testid={`delete-sphere-${sphere.id}`}>
+                      <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive">
                         <Trash2 className="w-3.5 h-3.5" />
                       </Button>
                     </AlertDialogTrigger>
@@ -466,7 +596,6 @@ export default function SettingsPage() {
             <CardDescription className="text-xs">Настройка показателей</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            {/* Add new indicator */}
             <Dialog>
               <DialogTrigger asChild>
                 <Button className="w-full h-9" data-testid="add-indicator-trigger">
@@ -488,70 +617,112 @@ export default function SettingsPage() {
                       onChange={(e) => setNewIndicator({ ...newIndicator, name: e.target.value })}
                       className="h-9"
                       style={{ fontSize: '16px' }}
-                      data-testid="new-indicator-name"
                     />
                   </div>
                   <div className="space-y-1">
                     <Label className="text-xs">Сфера</Label>
-                    <select
-                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
+                    <Select
                       value={newIndicator.sphere_id}
-                      onChange={(e) => setNewIndicator({ ...newIndicator, sphere_id: e.target.value })}
-                      data-testid="new-indicator-sphere"
+                      onValueChange={(v) => setNewIndicator({ ...newIndicator, sphere_id: v })}
                     >
-                      <option value="">Выберите сферу</option>
-                      {spheres.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger className="h-9">
+                        <SelectValue placeholder="Выберите сферу" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {spheres.map((s) => (
+                          <SelectItem key={s.id} value={s.id}>
+                            {s.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div className="space-y-1">
                     <Label className="text-xs">Примечание</Label>
-                    <Textarea
-                      placeholder="Как считать показатель"
+                    <Input
+                      placeholder="Например напоминание себе о том, как считать показатель."
                       value={newIndicator.note}
                       onChange={(e) => setNewIndicator({ ...newIndicator, note: e.target.value })}
-                      className="min-h-[60px] text-sm"
-                      data-testid="new-indicator-note"
+                      className="h-9"
+                      style={{ fontSize: '16px' }}
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1">
-                      <Label className="text-xs">Единицы</Label>
-                      <Input
-                        placeholder="шт, часы..."
+                      <Label className="text-xs">Единица измерения</Label>
+                      <Select
                         value={newIndicator.unit}
-                        onChange={(e) => setNewIndicator({ ...newIndicator, unit: e.target.value })}
-                        className="h-9"
-                        style={{ fontSize: '16px' }}
-                        data-testid="new-indicator-unit"
-                      />
+                        onValueChange={(v) => setNewIndicator({ ...newIndicator, unit: v })}
+                      >
+                        <SelectTrigger className="h-9">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {UNIT_OPTIONS.map((unit) => (
+                            <SelectItem key={unit} value={unit}>
+                              {unit}
+                            </SelectItem>
+                          ))}
+                          <SelectItem value="custom">Вписать своё</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      {newIndicator.unit === "custom" && (
+                        <Input
+                          placeholder="Своя единица"
+                          value={newIndicator.customUnit}
+                          onChange={(e) => setNewIndicator({ ...newIndicator, customUnit: e.target.value })}
+                          className="h-9 mt-1"
+                          style={{ fontSize: '16px' }}
+                        />
+                      )}
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-xs">Годовая цель</Label>
+                      <Label className="text-xs">Цель (число)</Label>
                       <Input
                         type="number"
                         value={newIndicator.yearly_goal}
-                        onChange={(e) =>
-                          setNewIndicator({ ...newIndicator, yearly_goal: parseFloat(e.target.value) || 0 })
-                        }
+                        onChange={(e) => setNewIndicator({ ...newIndicator, yearly_goal: parseFloat(e.target.value) || 0 })}
                         className="h-9"
                         style={{ fontSize: '16px' }}
-                        data-testid="new-indicator-goal"
                       />
                     </div>
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-xs">Шаги ввода (через пробел, например: 0.1 0.5 1 5)</Label>
+                    <Label className="text-xs">Период цели</Label>
+                    <Select
+                      value={newIndicator.goal_period}
+                      onValueChange={(v) => setNewIndicator({ ...newIndicator, goal_period: v })}
+                    >
+                      <SelectTrigger className="h-9">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {PERIOD_OPTIONS.map((opt) => (
+                          <SelectItem key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {newIndicator.goal_period === "custom" && (
+                      <Input
+                        type="number"
+                        placeholder="Количество дней"
+                        value={newIndicator.goal_period_days || ""}
+                        onChange={(e) => setNewIndicator({ ...newIndicator, goal_period_days: parseInt(e.target.value) || null })}
+                        className="h-9 mt-1"
+                        style={{ fontSize: '16px' }}
+                      />
+                    )}
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Варианты для быстрого ввода чисел (через пробел)</Label>
                     <Input
                       placeholder="0.1 0.5 1 5 10"
                       value={newIndicator.quick_steps}
                       onChange={(e) => handleQuickStepsChange(e.target.value, setNewIndicator)}
                       className="h-9"
                       style={{ fontSize: '16px' }}
-                      data-testid="new-indicator-steps"
                     />
                   </div>
                 </div>
@@ -560,7 +731,7 @@ export default function SettingsPage() {
                     <Button variant="outline" size="sm">Отмена</Button>
                   </DialogClose>
                   <DialogClose asChild>
-                    <Button onClick={createIndicator} size="sm" data-testid="create-indicator-btn">
+                    <Button onClick={createIndicator} size="sm">
                       Создать
                     </Button>
                   </DialogClose>
@@ -570,7 +741,6 @@ export default function SettingsPage() {
 
             <Separator />
 
-            {/* Indicators list grouped by sphere */}
             {spheres.map((sphere) => {
               const sphereIndicators = indicators.filter((i) => i.sphere_id === sphere.id);
               if (sphereIndicators.length === 0) return null;
@@ -582,7 +752,6 @@ export default function SettingsPage() {
                     <div
                       key={indicator.id}
                       className="flex items-center gap-2 p-2.5 bg-slate-100 rounded-lg"
-                      data-testid={`indicator-item-${indicator.id}`}
                     >
                       <GripVertical className="w-4 h-4 text-muted-foreground shrink-0" />
                       
@@ -593,10 +762,9 @@ export default function SettingsPage() {
                         </div>
                       </div>
                       
-                      {/* Edit indicator dialog */}
                       <Dialog>
                         <DialogTrigger asChild>
-                          <Button variant="ghost" size="icon" className="h-8 w-8" data-testid={`edit-indicator-${indicator.id}`}>
+                          <Button variant="ghost" size="icon" className="h-8 w-8">
                             <Edit2 className="w-3.5 h-3.5" />
                           </Button>
                         </DialogTrigger>
@@ -616,7 +784,7 @@ export default function SettingsPage() {
                       
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
-                          <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" data-testid={`delete-indicator-${indicator.id}`}>
+                          <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive">
                             <Trash2 className="w-3.5 h-3.5" />
                           </Button>
                         </AlertDialogTrigger>
@@ -651,13 +819,17 @@ export default function SettingsPage() {
   );
 }
 
-// Edit indicator form component
 function EditIndicatorForm({ indicator, onSave, normalizeQuickStepsInput, parseQuickSteps }) {
+  const isCustomUnit = !["Часы", "Минуты", "Штуки", "Дни", "Деньги"].includes(indicator.unit);
+  
   const [formData, setFormData] = useState({
     name: indicator.name,
     note: indicator.note || "",
-    unit: indicator.unit || "",
+    unit: isCustomUnit ? "custom" : indicator.unit,
+    customUnit: isCustomUnit ? indicator.unit : "",
     yearly_goal: indicator.yearly_goal,
+    goal_period: indicator.goal_period || "year",
+    goal_period_days: indicator.goal_period_days,
     quick_steps: indicator.quick_steps.join(" "),
   });
 
@@ -669,14 +841,19 @@ function EditIndicatorForm({ indicator, onSave, normalizeQuickStepsInput, parseQ
   const handleSave = () => {
     const quickStepsArray = parseQuickSteps(formData.quick_steps);
     if (quickStepsArray.length === 0) {
-      toast.error("Добавьте хотя бы один шаг");
+      toast.error("Добавьте хотя бы один вариант");
       return;
     }
+    
+    const unit = formData.unit === "custom" ? formData.customUnit : formData.unit;
+    
     onSave({
       name: formData.name,
       note: formData.note,
-      unit: formData.unit,
+      unit: unit,
       yearly_goal: formData.yearly_goal,
+      goal_period: formData.goal_period,
+      goal_period_days: formData.goal_period === "custom" ? formData.goal_period_days : null,
       quick_steps: quickStepsArray,
     });
   };
@@ -695,24 +872,44 @@ function EditIndicatorForm({ indicator, onSave, normalizeQuickStepsInput, parseQ
         </div>
         <div className="space-y-1">
           <Label className="text-xs">Примечание</Label>
-          <Textarea
+          <Input
             value={formData.note}
             onChange={(e) => setFormData({ ...formData, note: e.target.value })}
-            className="min-h-[60px] text-sm"
+            className="h-9"
+            style={{ fontSize: '16px' }}
           />
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1">
-            <Label className="text-xs">Единицы</Label>
-            <Input
+            <Label className="text-xs">Единица измерения</Label>
+            <Select
               value={formData.unit}
-              onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
-              className="h-9"
-              style={{ fontSize: '16px' }}
-            />
+              onValueChange={(v) => setFormData({ ...formData, unit: v })}
+            >
+              <SelectTrigger className="h-9">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {["Часы", "Минуты", "Штуки", "Дни", "Деньги"].map((unit) => (
+                  <SelectItem key={unit} value={unit}>
+                    {unit}
+                  </SelectItem>
+                ))}
+                <SelectItem value="custom">Вписать своё</SelectItem>
+              </SelectContent>
+            </Select>
+            {formData.unit === "custom" && (
+              <Input
+                placeholder="Своя единица"
+                value={formData.customUnit}
+                onChange={(e) => setFormData({ ...formData, customUnit: e.target.value })}
+                className="h-9 mt-1"
+                style={{ fontSize: '16px' }}
+              />
+            )}
           </div>
           <div className="space-y-1">
-            <Label className="text-xs">Годовая цель</Label>
+            <Label className="text-xs">Цель (число)</Label>
             <Input
               type="number"
               value={formData.yearly_goal}
@@ -723,7 +920,41 @@ function EditIndicatorForm({ indicator, onSave, normalizeQuickStepsInput, parseQ
           </div>
         </div>
         <div className="space-y-1">
-          <Label className="text-xs">Шаги ввода (через пробел)</Label>
+          <Label className="text-xs">Период цели</Label>
+          <Select
+            value={formData.goal_period}
+            onValueChange={(v) => setFormData({ ...formData, goal_period: v })}
+          >
+            <SelectTrigger className="h-9">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {[
+                { value: "year", label: "До конца года" },
+                { value: "quarter", label: "До конца квартала" },
+                { value: "month", label: "До конца месяца" },
+                { value: "week", label: "До конца недели" },
+                { value: "custom", label: "Вписать своё (дни)" },
+              ].map((opt) => (
+                <SelectItem key={opt.value} value={opt.value}>
+                  {opt.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {formData.goal_period === "custom" && (
+            <Input
+              type="number"
+              placeholder="Количество дней"
+              value={formData.goal_period_days || ""}
+              onChange={(e) => setFormData({ ...formData, goal_period_days: parseInt(e.target.value) || null })}
+              className="h-9 mt-1"
+              style={{ fontSize: '16px' }}
+            />
+          )}
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">Варианты для быстрого ввода чисел</Label>
           <Input
             value={formData.quick_steps}
             onChange={(e) => handleQuickStepsChange(e.target.value)}
