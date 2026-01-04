@@ -398,10 +398,14 @@ export default function DashboardPage() {
           </div>
           <div className="flex items-center gap-1">
             {/* Instructions button with pulsation */}
-            <Dialog open={instructionsOpen} onOpenChange={setInstructionsOpen}>
+            <Dialog open={instructionsOpen} onOpenChange={(open) => {
+              setInstructionsOpen(open);
+              if (open && !user?.seen_instructions) {
+                markInstructionsSeen();
+              }
+            }}>
               <DialogTrigger asChild>
                 <button
-                  onClick={handleInstructionsOpen}
                   className={`rounded-full h-9 w-9 flex items-center justify-center transition-all ${
                     !user?.seen_instructions ? "animate-pulse-soft" : ""
                   }`}
