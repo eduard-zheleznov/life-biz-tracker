@@ -67,9 +67,9 @@ function AuthProvider({ children }) {
     }
   };
 
-  const register = async (username, password) => {
+  const register = async (username, password, passwordHint = "") => {
     try {
-      const res = await axios.post(`${API}/auth/register`, { username, password });
+      const res = await axios.post(`${API}/auth/register`, { username, password, password_hint: passwordHint });
       localStorage.setItem("token", res.data.token);
       setUser(res.data.user);
       return { success: true };
