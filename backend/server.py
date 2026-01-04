@@ -700,12 +700,13 @@ async def reset_password(data: PasswordReset):
     return {"message": "Password updated"}
 
 @api_router.post("/auth/mark-instructions-seen")
-async def mark_instructions_seen(user: dict = Depends(get_current_user)):
+async def mark_instructions_seen(workspace: str = "life", user: dict = Depends(get_current_user)):
+    field = "seen_instructions_business" if workspace == "business" else "seen_instructions_life"
     await db.users.update_one(
         {"id": user["id"]},
-        {"$set": {"seen_instructions": True}}
+        {"$set": {field: True}}
     )
-    return {"message": "Instructions marked as seen"}
+    return {"message": f"Instructions marked as seen for {workspace}"}
 
 @api_router.post("/auth/add-workspace")
 async def add_workspace(workspace: str, user: dict = Depends(get_current_user)):
