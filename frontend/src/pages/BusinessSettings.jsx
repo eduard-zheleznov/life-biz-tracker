@@ -928,12 +928,43 @@ function EditIndicatorForm({ indicator, allIndicators, onSave }) {
                 <Label className="text-xs">Цель</Label>
                 <Input
                   type="number"
-                  value={formData.yearly_goal}
+                  placeholder="0"
+                  value={formData.yearly_goal || ""}
                   onChange={(e) => setFormData({ ...formData, yearly_goal: parseFloat(e.target.value) || 0 })}
                   className="h-9"
                   style={{ fontSize: '16px' }}
                 />
               </div>
+            </div>
+
+            {/* Period selection */}
+            <div className="space-y-1">
+              <Label className="text-xs">Период цели</Label>
+              <Select
+                value={formData.goal_period}
+                onValueChange={(v) => setFormData({ ...formData, goal_period: v })}
+              >
+                <SelectTrigger className="h-9">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="year">До конца года</SelectItem>
+                  <SelectItem value="quarter">До конца квартала</SelectItem>
+                  <SelectItem value="month">До конца месяца</SelectItem>
+                  <SelectItem value="week">До конца недели</SelectItem>
+                  <SelectItem value="custom">Свой период (дни)</SelectItem>
+                </SelectContent>
+              </Select>
+              {formData.goal_period === "custom" && (
+                <Input
+                  type="number"
+                  placeholder="Количество дней"
+                  value={formData.goal_period_days || ""}
+                  onChange={(e) => setFormData({ ...formData, goal_period_days: parseInt(e.target.value) || null })}
+                  className="h-9 mt-1"
+                  style={{ fontSize: '16px' }}
+                />
+              )}
             </div>
 
             <div className="space-y-1">
@@ -949,7 +980,18 @@ function EditIndicatorForm({ indicator, allIndicators, onSave }) {
         )}
 
         <div className="space-y-2 p-3 bg-slate-50 rounded-lg">
-          <Label className="text-xs">Референсное значение</Label>
+          <div className="flex items-center justify-between">
+            <Label className="text-xs">Референсное значение</Label>
+            {(formData.reference_value || formData.reference_type) && (
+              <button
+                type="button"
+                onClick={() => setFormData({ ...formData, reference_value: null, reference_type: null })}
+                className="text-xs text-red-500 hover:text-red-700"
+              >
+                Очистить
+              </button>
+            )}
+          </div>
           <div className="grid grid-cols-2 gap-2">
             <Input
               type="number"
@@ -963,13 +1005,14 @@ function EditIndicatorForm({ indicator, allIndicators, onSave }) {
               style={{ fontSize: '16px' }}
             />
             <Select
-              value={formData.reference_type || ""}
-              onValueChange={(v) => setFormData({ ...formData, reference_type: v || null })}
+              value={formData.reference_type || "none"}
+              onValueChange={(v) => setFormData({ ...formData, reference_type: v === "none" ? null : v })}
             >
               <SelectTrigger className="h-9">
                 <SelectValue placeholder="Тип" />
               </SelectTrigger>
               <SelectContent>
+                <SelectItem value="none">Не выбрано</SelectItem>
                 <SelectItem value="higher_better">Больше = лучше</SelectItem>
                 <SelectItem value="lower_better">Меньше = лучше</SelectItem>
               </SelectContent>
@@ -979,10 +1022,11 @@ function EditIndicatorForm({ indicator, allIndicators, onSave }) {
 
         <div className="space-y-1">
           <Label className="text-xs">Примечание</Label>
-          <Input
+          <Textarea
+            placeholder="Например, вы можете написать примечание о том, как правильно считать этот показатель."
             value={formData.note}
             onChange={(e) => setFormData({ ...formData, note: e.target.value })}
-            className="h-9"
+            className="min-h-[80px]"
             style={{ fontSize: '16px' }}
           />
         </div>
