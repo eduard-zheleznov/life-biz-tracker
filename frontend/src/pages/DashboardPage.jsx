@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
-import { API, useAuth } from "../App";
+import { API, useAuth, useWorkspace } from "../App";
 import { toast } from "sonner";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
@@ -39,6 +39,9 @@ import {
   Plus,
   HelpCircle,
   ExternalLink,
+  ArrowLeftRight,
+  Building2,
+  History,
 } from "lucide-react";
 
 const PERIODS = [
