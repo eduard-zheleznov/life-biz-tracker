@@ -591,12 +591,43 @@ export default function BusinessSettings() {
                           <Label className="text-xs">Цель</Label>
                           <Input
                             type="number"
-                            value={newIndicator.yearly_goal}
+                            placeholder="0"
+                            value={newIndicator.yearly_goal || ""}
                             onChange={(e) => setNewIndicator({ ...newIndicator, yearly_goal: parseFloat(e.target.value) || 0 })}
                             className="h-9"
                             style={{ fontSize: '16px' }}
                           />
                         </div>
+                      </div>
+
+                      {/* Period selection - required */}
+                      <div className="space-y-1">
+                        <Label className="text-xs">Период цели <span className="text-red-500">*</span></Label>
+                        <Select
+                          value={newIndicator.goal_period}
+                          onValueChange={(v) => setNewIndicator({ ...newIndicator, goal_period: v })}
+                        >
+                          <SelectTrigger className="h-9">
+                            <SelectValue placeholder="Выберите период" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {PERIOD_OPTIONS.map((opt) => (
+                              <SelectItem key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        {newIndicator.goal_period === "custom" && (
+                          <Input
+                            type="number"
+                            placeholder="Количество дней"
+                            value={newIndicator.goal_period_days || ""}
+                            onChange={(e) => setNewIndicator({ ...newIndicator, goal_period_days: parseInt(e.target.value) || null })}
+                            className="h-9 mt-1"
+                            style={{ fontSize: '16px' }}
+                          />
+                        )}
                       </div>
 
                       <div className="space-y-1">
