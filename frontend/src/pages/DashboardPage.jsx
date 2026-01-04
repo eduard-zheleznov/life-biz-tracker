@@ -455,10 +455,17 @@ export default function DashboardPage() {
                 </DialogHeader>
                 <div className="space-y-4">
                   <p className="text-sm text-muted-foreground text-center">
-                    Сервис создан, чтобы улучшать важные<br />для вас показатели. Посмотрите видео.
+                    Трекер сфер жизни поможет вам отслеживать важные<br />для вас показатели. Посмотрите видео.
                   </p>
                   <div className="aspect-video bg-slate-100 rounded-lg flex items-center justify-center">
-                    <span className="text-muted-foreground text-sm">Видео инструкция</span>
+                    <span className="text-muted-foreground text-sm">Видео инструкция для сфер жизни</span>
+                  </div>
+                  <div className="text-xs text-muted-foreground space-y-2">
+                    <p>• Создавайте сферы жизни (Здоровье, Отношения, Карьера и др.)</p>
+                    <p>• Добавляйте показатели в каждую сферу</p>
+                    <p>• Ежедневно отмечайте прогресс с помощью быстрых кнопок</p>
+                    <p>• Система "светофор" покажет ваш статус</p>
+                    <p>• Делайте рефлексии для осмысления результатов</p>
                   </div>
                 </div>
               </DialogContent>
