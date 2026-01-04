@@ -13,14 +13,23 @@ import { toast } from "sonner";
 import axios from "axios";
 import { API } from "../App";
 
-// Animated title component
+// Animated title component - cursor moves with text
 function AnimatedTitle() {
   const [text, setText] = useState("сфер жизни");
   const [isDeleting, setIsDeleting] = useState(false);
   const [loopNum, setLoopNum] = useState(0);
   const [typingSpeed, setTypingSpeed] = useState(100);
+  const [showCursor, setShowCursor] = useState(true);
 
   const words = ["сфер жизни", "бизнеса"];
+
+  // Cursor blink effect
+  useEffect(() => {
+    const cursorInterval = setInterval(() => {
+      setShowCursor(prev => !prev);
+    }, 530);
+    return () => clearInterval(cursorInterval);
+  }, []);
 
   useEffect(() => {
     const handleTyping = () => {
@@ -48,10 +57,12 @@ function AnimatedTitle() {
   }, [text, isDeleting, loopNum, typingSpeed]);
 
   return (
-    <span className="inline-flex items-center">
-      <span>Трекер </span>
-      <span className="text-primary min-w-[120px]">{text}</span>
-      <span className="animate-pulse ml-0.5">|</span>
+    <span className="inline-flex items-baseline justify-center">
+      <span>Трекер{text ? " " : ""}</span>
+      <span className="text-primary">{text}</span>
+      <span 
+        className={`ml-0.5 text-primary transition-opacity duration-100 ${showCursor ? 'opacity-100' : 'opacity-0'}`}
+      >|</span>
     </span>
   );
 }
