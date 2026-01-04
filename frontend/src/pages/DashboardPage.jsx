@@ -115,6 +115,7 @@ function QuickAddButtons({ indicator, onQuickAdd, formatNumber }) {
 export default function DashboardPage() {
   const navigate = useNavigate();
   const { user, logout, updateUser } = useAuth();
+  const { switchWorkspace, loadBusinesses } = useWorkspace();
   const [spheres, setSpheres] = useState([]);
   const [indicators, setIndicators] = useState([]);
   const [stats, setStats] = useState(null);
@@ -130,13 +131,15 @@ export default function DashboardPage() {
   const [selectedPeriod, setSelectedPeriod] = useState("day");
   const [instructionsOpen, setInstructionsOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyList, setHistoryList] = useState([]);
 
   const fetchData = useCallback(async () => {
     try {
       const [spheresRes, indicatorsRes, statsRes] = await Promise.all([
-        axios.get(`${API}/spheres`),
-        axios.get(`${API}/indicators`),
-        axios.get(`${API}/stats?period=${selectedPeriod}`),
+        axios.get(`${API}/spheres?workspace=life`),
+        axios.get(`${API}/indicators?workspace=life`),
+        axios.get(`${API}/stats?workspace=life&period=${selectedPeriod}`),
       ]);
       setSpheres(spheresRes.data);
       setIndicators(indicatorsRes.data);
@@ -158,7 +161,7 @@ export default function DashboardPage() {
       setIndicators((prev) =>
         prev.map((ind) => (ind.id === indicatorId ? res.data : ind))
       );
-      const statsRes = await axios.get(`${API}/stats?period=${selectedPeriod}`);
+      const statsRes = await axios.get(`${API}/stats?workspace=life&period=${selectedPeriod}`);
       setStats(statsRes.data);
     } catch (error) {
       toast.error("Ошибка обновления");
@@ -175,6 +178,42 @@ export default function DashboardPage() {
     await handleQuickAdd(indicatorId, value);
     setAddingValue(null);
     setCustomAddValue("");
+  };
+
+  const loadHistory = async () => {
+    try {
+      const res = await axios.get(`${API}/history?workspace=life`);
+      setHistoryList(res.data);
+      setHistoryOpen(true);
+    } catch (error) {
+      toast.error("Ошибка загрузки истории");
+    }
+  };
+
+  const restoreHistory = async (historyId) => {
+    try {
+      await axios.post(`${API}/history/${historyId}/restore`);
+      toast.success("Данные восстановлены");
+      setHistoryOpen(false);
+      fetchData();
+    } catch (error) {
+      toast.error("Ошибка восстановления");
+    }
+  };
+
+  const saveHistoryManual = async () => {
+    try {
+      await axios.post(`${API}/history/save?workspace=life`);
+      toast.success("Сохранено в историю");
+    } catch (error) {
+      toast.error("Ошибка сохранения");
+    }
+  };
+
+  const goToBusiness = async () => {
+    switchWorkspace("business");
+    await loadBusinesses();
+    navigate("/business");
   };
 
   const handleManualValueUpdate = async (indicatorId, newValue, isAddition = false) => {
