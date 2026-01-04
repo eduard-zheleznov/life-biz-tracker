@@ -100,13 +100,17 @@ class UserResponse(BaseModel):
     username: str
     telegram_chat_id: Optional[str] = None
     notification_settings: Optional[dict] = None
-    seen_instructions: bool = False
+    seen_instructions_life: bool = False
+    seen_instructions_business: bool = False
     workspaces: List[str] = ["life"]
 
 class NotificationSettingsUpdate(BaseModel):
     enabled: bool = True
-    times: List[str] = ["09:00"]
+    times: List[str] = ["09:00"]  # Can be any time like "08:15", "21:30"
     statuses: List[str] = ["red"]
+    notify_green: bool = False  # Also notify for "in norm" status
+    reminder_enabled: bool = False  # Remind if indicator not filled
+    reminder_hours: int = 24  # Hours without update to trigger reminder
 
 # Business Models
 class BusinessCreate(BaseModel):
