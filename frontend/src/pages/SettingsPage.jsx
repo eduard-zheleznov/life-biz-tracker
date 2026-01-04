@@ -729,7 +729,7 @@ export default function SettingsPage() {
         <Card data-testid="spheres-settings">
           <CardHeader className="pb-2">
             <CardTitle className="text-base">Сферы жизни</CardTitle>
-            <CardDescription className="text-xs">Группировка показателей</CardDescription>
+            <CardDescription className="text-xs">Перетаскивайте для изменения порядка</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="flex gap-2">
@@ -750,73 +750,36 @@ export default function SettingsPage() {
 
             <Separator />
 
-            <div className="space-y-1.5">
-              {spheres.map((sphere) => (
-                <div
-                  key={sphere.id}
-                  className="flex items-center gap-2 p-2.5 bg-slate-100 rounded-lg"
-                  data-testid={`sphere-item-${sphere.id}`}
-                >
-                  <GripVertical className="w-4 h-4 text-muted-foreground shrink-0" />
-                  
-                  {editingSphereId === sphere.id ? (
-                    <Input
-                      value={editingSphereValue}
-                      onChange={(e) => setEditingSphereValue(e.target.value)}
-                      onBlur={() => saveSphereName(sphere.id)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") saveSphereName(sphere.id);
-                        if (e.key === "Escape") setEditingSphereId(null);
-                      }}
-                      autoFocus
-                      className="flex-1 h-8 text-sm"
-                      style={{ fontSize: '16px' }}
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              onDragEnd={handleSphereDragEnd}
+            >
+              <SortableContext
+                items={spheres.map(s => s.id)}
+                strategy={verticalListSortingStrategy}
+              >
+                <div className="space-y-1.5">
+                  {spheres.map((sphere) => (
+                    <SortableLifeSphereItem
+                      key={sphere.id}
+                      sphere={sphere}
+                      indicators={indicators}
+                      onEdit={startEditingSphere}
+                      onDelete={deleteSphere}
+                      editingSphereId={editingSphereId}
+                      editingSphereValue={editingSphereValue}
+                      setEditingSphereValue={setEditingSphereValue}
+                      saveSphereName={saveSphereName}
                     />
-                  ) : (
-                    <span className="flex-1 text-sm font-medium truncate">{sphere.name}</span>
-                  )}
-                  
-                  <span className="text-xs text-muted-foreground whitespace-nowrap">
-                    {indicators.filter((i) => i.sphere_id === sphere.id).length} шт
-                  </span>
-                  
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8"
-                    onClick={() => startEditingSphere(sphere)}
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                  </Button>
-                  
-                  <AlertDialog>
-                    <AlertDialogTrigger asChild>
-                      <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive">
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </Button>
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                      <AlertDialogHeader>
-                        <AlertDialogTitle>Удалить сферу?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                          Все показатели в этой сфере будут удалены.
-                        </AlertDialogDescription>
-                      </AlertDialogHeader>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>Отмена</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => deleteSphere(sphere.id)}>
-                          Удалить
-                        </AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
+                  ))}
                 </div>
-              ))}
-              
-              {spheres.length === 0 && (
-                <p className="text-center text-muted-foreground text-sm py-4">Нет сфер</p>
-              )}
-            </div>
+              </SortableContext>
+            </DndContext>
+            
+            {spheres.length === 0 && (
+              <p className="text-center text-muted-foreground text-sm py-4">Нет сфер</p>
+            )}
           </CardContent>
         </Card>
 
