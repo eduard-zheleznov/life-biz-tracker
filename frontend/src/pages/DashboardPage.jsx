@@ -435,18 +435,18 @@ export default function DashboardPage() {
             {/* Instructions button with pulsation */}
             <Dialog open={instructionsOpen} onOpenChange={(open) => {
               setInstructionsOpen(open);
-              if (open && !user?.seen_instructions) {
+              if (open && !user?.seen_instructions_life) {
                 markInstructionsSeen();
               }
             }}>
               <DialogTrigger asChild>
                 <button
                   className={`rounded-full h-9 w-9 flex items-center justify-center transition-all ${
-                    !user?.seen_instructions ? "animate-pulse-soft" : ""
+                    !user?.seen_instructions_life ? "animate-pulse-soft" : ""
                   }`}
                   data-testid="instructions-btn"
                 >
-                  <HelpCircle className={`w-5 h-5 ${!user?.seen_instructions ? "text-blue-500" : "text-muted-foreground"}`} />
+                  <HelpCircle className={`w-5 h-5 ${!user?.seen_instructions_life ? "text-blue-500" : "text-muted-foreground"}`} />
                 </button>
               </DialogTrigger>
               <DialogContent className="max-w-sm">
