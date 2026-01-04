@@ -132,8 +132,8 @@ class IndicatorResponse(BaseModel):
     note: str
     unit: str
     yearly_goal: float
-    goal_period: str
-    goal_period_days: Optional[int]
+    goal_period: str = "year"
+    goal_period_days: Optional[int] = None
     quick_steps: List[float]
     accumulated_value: float
     order: int
