@@ -645,7 +645,18 @@ export default function BusinessSettings() {
 
                   {/* Reference value for comparison */}
                   <div className="space-y-2 p-3 bg-slate-50 rounded-lg">
-                    <Label className="text-xs">Референсное значение (необязательно)</Label>
+                    <div className="flex items-center justify-between">
+                      <Label className="text-xs">Референсное значение (необязательно)</Label>
+                      {(newIndicator.reference_value || newIndicator.reference_type) && (
+                        <button
+                          type="button"
+                          onClick={() => setNewIndicator({ ...newIndicator, reference_value: null, reference_type: null })}
+                          className="text-xs text-red-500 hover:text-red-700"
+                        >
+                          Очистить
+                        </button>
+                      )}
+                    </div>
                     <div className="text-xs text-muted-foreground mb-2">
                       Для сравнения с эталоном вместо достижения цели
                     </div>
@@ -662,13 +673,14 @@ export default function BusinessSettings() {
                         style={{ fontSize: '16px' }}
                       />
                       <Select
-                        value={newIndicator.reference_type || ""}
-                        onValueChange={(v) => setNewIndicator({ ...newIndicator, reference_type: v || null })}
+                        value={newIndicator.reference_type || "none"}
+                        onValueChange={(v) => setNewIndicator({ ...newIndicator, reference_type: v === "none" ? null : v })}
                       >
                         <SelectTrigger className="h-9">
                           <SelectValue placeholder="Тип" />
                         </SelectTrigger>
                         <SelectContent>
+                          <SelectItem value="none">Не выбрано</SelectItem>
                           <SelectItem value="higher_better">Чем больше, тем лучше</SelectItem>
                           <SelectItem value="lower_better">Чем меньше, тем лучше</SelectItem>
                         </SelectContent>
@@ -678,11 +690,11 @@ export default function BusinessSettings() {
 
                   <div className="space-y-1">
                     <Label className="text-xs">Примечание</Label>
-                    <Input
-                      placeholder="Как считать этот показатель"
+                    <Textarea
+                      placeholder="Например, вы можете написать примечание о том, как правильно считать этот показатель."
                       value={newIndicator.note}
                       onChange={(e) => setNewIndicator({ ...newIndicator, note: e.target.value })}
-                      className="h-9"
+                      className="min-h-[80px]"
                       style={{ fontSize: '16px' }}
                     />
                   </div>
