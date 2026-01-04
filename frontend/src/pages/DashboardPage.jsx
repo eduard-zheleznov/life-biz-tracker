@@ -193,7 +193,6 @@ export default function DashboardPage() {
   const getFilteredSpheres = () => {
     if (!statusFilter) return spheres;
     
-    // Get sphere IDs that have at least one indicator with the selected status
     const sphereIdsWithStatus = new Set(
       indicators
         .filter((i) => i.status === statusFilter)
@@ -209,11 +208,37 @@ export default function DashboardPage() {
     return sphereIndicators.filter((i) => i.status === statusFilter);
   };
 
-  const handleStatusFilterClick = (status) => {
+  // При применении фильтра разворачиваем все сферы с подходящими показателями
+  const handleStatusFilterClick = async (status) => {
     if (statusFilter === status) {
-      setStatusFilter(null); // Reset filter
+      setStatusFilter(null);
     } else {
       setStatusFilter(status);
+      // Разворачиваем сферы которые имеют показатели с этим статусом
+      const sphereIdsWithStatus = new Set(
+        indicators
+          .filter((i) => i.status === status)
+          .map((i) => i.sphere_id)
+      );
+      
+      const spheresToExpand = spheres.filter(
+        (s) => sphereIdsWithStatus.has(s.id) && s.is_collapsed
+      );
+      
+      // Обновляем локально и на сервере
+      for (const sphere of spheresToExpand) {
+        try {
+          await axios.put(`${API}/spheres/${sphere.id}`, { is_collapsed: false });
+        } catch (e) {
+          // ignore
+        }
+      }
+      
+      setSpheres((prev) =>
+        prev.map((s) =>
+          sphereIdsWithStatus.has(s.id) ? { ...s, is_collapsed: false } : s
+        )
+      );
     }
   };
 
@@ -312,7 +337,7 @@ export default function DashboardPage() {
               data-testid="filter-blue"
             >
               <div className="text-xl font-bold text-blue-600">{stats.blue}</div>
-              <div className="text-[10px] text-blue-700 leading-tight">Вперёд</div>
+              <div className="text-[10px] text-blue-700 leading-tight whitespace-nowrap">Выше нормы</div>
             </button>
           </div>
           {statusFilter && (
@@ -369,131 +394,30 @@ export default function DashboardPage() {
                     {sphereIndicators.map((indicator) => (
                       <div
                         key={indicator.id}
-                        className="bg-secondary/30 rounded-lg p-2.5"
+                        className="bg-slate-100 rounded-lg p-2.5"
                         data-testid={`indicator-${indicator.id}`}
                       >
-                        {/* Row 1: Name and Value */}
-                        <div className="flex items-start justify-between gap-2 mb-1">
-                          <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                            <div className={`w-2 h-2 rounded-full shrink-0 ${getStatusColor(indicator.status)}`} />
-                            <Popover>
-                              <PopoverTrigger asChild>
-                                <button className="font-medium text-sm truncate text-left hover:text-primary transition-colors">
-                                  {indicator.name}
-                                </button>
-                              </PopoverTrigger>
-                              <PopoverContent className="w-auto max-w-xs p-2">
-                                <p className="text-sm font-medium">{indicator.name}</p>
-                                {indicator.note && (
-                                  <p className="text-xs text-muted-foreground mt-1">{indicator.note}</p>
-                                )}
-                              </PopoverContent>
-                            </Popover>
-                          </div>
-                        </div>
-
-                        {/* Row 2: Progress info + value */}
-                        <div className="flex items-center justify-between mb-2">
-                          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                            <span>{indicator.progress_text}</span>
-                            {indicator.note && (
-                              <Popover>
-                                <PopoverTrigger asChild>
-                                  <button className="hover:text-foreground">
-                                    <Info className="w-3 h-3" />
-                                  </button>
-                                </PopoverTrigger>
-                                <PopoverContent className="w-auto max-w-xs p-2">
-                                  <p className="text-xs">{indicator.note}</p>
-                                </PopoverContent>
-                              </Popover>
-                            )}
-                            {indicator.daily_rate > 0 && (
-                              <span className="text-emerald-600">+{formatNumber(indicator.daily_rate)}/д</span>
-                            )}
-                            {indicator.daily_rate === 0 && indicator.status === "blue" && (
-                              <span className="text-blue-600">отдых</span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-1">
-                            {editingValue === indicator.id ? (
-                              <Input
-                                type="number"
-                                step="0.1"
-                                inputMode="decimal"
-                                className="w-16 h-7 text-sm text-right"
-                                style={{ fontSize: '16px' }}
-                                defaultValue={formatNumber(indicator.accumulated_value)}
-                                onBlur={(e) => handleManualValueUpdate(indicator.id, e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") {
-                                    handleManualValueUpdate(indicator.id, e.target.value);
-                                  }
-                                  if (e.key === "Escape") {
-                                    setEditingValue(null);
-                                  }
-                                }}
-                                autoFocus
-                                data-testid={`indicator-value-input-${indicator.id}`}
-                              />
-                            ) : (
-                              <button
-                                onClick={() => setEditingValue(indicator.id)}
-                                className="font-bold text-base tabular-nums hover:bg-secondary px-1.5 py-0.5 rounded transition-colors"
-                                data-testid={`indicator-value-${indicator.id}`}
-                              >
-                                {formatNumber(indicator.accumulated_value)}
+                        {/* Row 1: Name + Status */}
+                        <div className="flex items-center gap-1.5 mb-1.5">
+                          <div className={`w-2 h-2 rounded-full shrink-0 ${getStatusColor(indicator.status)}`} />
+                          <Popover>
+                            <PopoverTrigger asChild>
+                              <button className="font-medium text-sm truncate text-left hover:text-primary transition-colors flex-1">
+                                {indicator.name}
                               </button>
-                            )}
-                            <span className="text-xs text-muted-foreground">/{formatNumber(indicator.yearly_goal)}</span>
-                          </div>
+                            </PopoverTrigger>
+                            <PopoverContent className="w-auto max-w-xs p-2">
+                              <p className="text-sm font-medium">{indicator.name}</p>
+                              {indicator.note && (
+                                <p className="text-xs text-muted-foreground mt-1">{indicator.note}</p>
+                              )}
+                            </PopoverContent>
+                          </Popover>
                         </div>
 
-                        {/* Progress Bar */}
-                        <div className="h-1 w-full bg-secondary rounded-full overflow-hidden mb-2">
-                          <div
-                            className={`h-full rounded-full transition-all duration-500 ${getProgressColor(indicator.status)}`}
-                            style={{
-                              width: `${Math.min((indicator.accumulated_value / indicator.yearly_goal) * 100, 100)}%`,
-                            }}
-                          />
-                        </div>
-
-                        {/* Quick Add Buttons - Compact single row */}
-                        <div className="flex items-center gap-1">
-                          {indicator.quick_steps.slice(0, 4).map((step) => (
-                            <button
-                              key={step}
-                              onClick={() => handleQuickAdd(indicator.id, step)}
-                              className="h-8 min-w-[36px] px-2 rounded-full text-xs font-medium bg-secondary/80 hover:bg-secondary active:bg-primary active:text-primary-foreground transition-all active:scale-95"
-                              data-testid={`quick-add-${indicator.id}-${step}`}
-                            >
-                              +{formatNumber(step)}
-                            </button>
-                          ))}
-                          {indicator.quick_steps.length > 4 && (
-                            <Popover>
-                              <PopoverTrigger asChild>
-                                <button className="h-8 w-8 rounded-full text-xs font-medium bg-secondary/80 hover:bg-secondary flex items-center justify-center">
-                                  <MoreHorizontal className="w-4 h-4" />
-                                </button>
-                              </PopoverTrigger>
-                              <PopoverContent className="w-auto p-2">
-                                <div className="flex gap-1 flex-wrap">
-                                  {indicator.quick_steps.slice(4).map((step) => (
-                                    <button
-                                      key={step}
-                                      onClick={() => handleQuickAdd(indicator.id, step)}
-                                      className="h-8 min-w-[40px] px-3 rounded-full text-xs font-medium bg-secondary hover:bg-secondary/80 active:bg-primary active:text-primary-foreground transition-all"
-                                    >
-                                      +{formatNumber(step)}
-                                    </button>
-                                  ))}
-                                </div>
-                              </PopoverContent>
-                            </Popover>
-                          )}
-                          <div className="flex-1" />
+                        {/* Row 2: Reflection + Info + 5 Quick buttons + Value */}
+                        <div className="flex items-center gap-1 mb-1.5">
+                          {/* Reflection button */}
                           <Sheet open={reflectionSheetOpen && selectedIndicator?.id === indicator.id} onOpenChange={(open) => {
                             if (open) {
                               openReflectionSheet(indicator);
@@ -503,10 +427,10 @@ export default function DashboardPage() {
                           }}>
                             <SheetTrigger asChild>
                               <button
-                                className="h-8 w-8 rounded-full bg-secondary/80 hover:bg-secondary flex items-center justify-center transition-all"
+                                className="h-7 w-7 rounded-full bg-white/80 hover:bg-white flex items-center justify-center transition-all shrink-0"
                                 data-testid={`reflection-btn-${indicator.id}`}
                               >
-                                <MessageSquare className="w-4 h-4" />
+                                <MessageSquare className="w-3.5 h-3.5 text-slate-600" />
                               </button>
                             </SheetTrigger>
                             <SheetContent side="bottom" className="h-[80vh] rounded-t-2xl">
@@ -569,6 +493,113 @@ export default function DashboardPage() {
                               </div>
                             </SheetContent>
                           </Sheet>
+
+                          {/* Info button (if note exists) */}
+                          {indicator.note && (
+                            <Popover>
+                              <PopoverTrigger asChild>
+                                <button className="h-7 w-7 rounded-full bg-white/80 hover:bg-white flex items-center justify-center transition-all shrink-0">
+                                  <Info className="w-3.5 h-3.5 text-slate-600" />
+                                </button>
+                              </PopoverTrigger>
+                              <PopoverContent className="w-auto max-w-xs p-2">
+                                <p className="text-xs">{indicator.note}</p>
+                              </PopoverContent>
+                            </Popover>
+                          )}
+
+                          {/* 5 Quick Add Buttons */}
+                          <div className="flex items-center gap-0.5 flex-1">
+                            {indicator.quick_steps.slice(0, 5).map((step) => (
+                              <button
+                                key={step}
+                                onClick={() => handleQuickAdd(indicator.id, step)}
+                                className="h-7 min-w-[32px] px-1.5 rounded-full text-[11px] font-medium bg-white/80 hover:bg-white active:bg-primary active:text-primary-foreground transition-all active:scale-95"
+                                data-testid={`quick-add-${indicator.id}-${step}`}
+                              >
+                                +{formatNumber(step)}
+                              </button>
+                            ))}
+                            {indicator.quick_steps.length > 5 && (
+                              <Popover>
+                                <PopoverTrigger asChild>
+                                  <button className="h-7 w-7 rounded-full text-xs font-medium bg-white/80 hover:bg-white flex items-center justify-center">
+                                    <MoreHorizontal className="w-3.5 h-3.5" />
+                                  </button>
+                                </PopoverTrigger>
+                                <PopoverContent className="w-auto p-2">
+                                  <div className="flex gap-1 flex-wrap">
+                                    {indicator.quick_steps.slice(5).map((step) => (
+                                      <button
+                                        key={step}
+                                        onClick={() => handleQuickAdd(indicator.id, step)}
+                                        className="h-7 min-w-[36px] px-2 rounded-full text-xs font-medium bg-secondary hover:bg-secondary/80 active:bg-primary active:text-primary-foreground transition-all"
+                                      >
+                                        +{formatNumber(step)}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </PopoverContent>
+                              </Popover>
+                            )}
+                          </div>
+
+                          {/* Value display */}
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            {editingValue === indicator.id ? (
+                              <Input
+                                type="number"
+                                step="0.1"
+                                inputMode="decimal"
+                                className="w-14 h-7 text-xs text-right px-1"
+                                style={{ fontSize: '16px' }}
+                                defaultValue={formatNumber(indicator.accumulated_value)}
+                                onBlur={(e) => handleManualValueUpdate(indicator.id, e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    handleManualValueUpdate(indicator.id, e.target.value);
+                                  }
+                                  if (e.key === "Escape") {
+                                    setEditingValue(null);
+                                  }
+                                }}
+                                autoFocus
+                                data-testid={`indicator-value-input-${indicator.id}`}
+                              />
+                            ) : (
+                              <button
+                                onClick={() => setEditingValue(indicator.id)}
+                                className="font-bold text-sm tabular-nums hover:bg-white px-1 py-0.5 rounded transition-colors"
+                                data-testid={`indicator-value-${indicator.id}`}
+                              >
+                                {formatNumber(indicator.accumulated_value)}
+                              </button>
+                            )}
+                            <span className="text-[11px] text-muted-foreground">из {formatNumber(indicator.yearly_goal)}</span>
+                          </div>
+                        </div>
+
+                        {/* Row 3: Progress Bar + Percentage + Daily Rate */}
+                        <div className="flex items-center gap-2">
+                          <div className="h-1.5 flex-1 bg-white/60 rounded-full overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all duration-500 ${getProgressColor(indicator.status)}`}
+                              style={{
+                                width: `${Math.min((indicator.accumulated_value / indicator.yearly_goal) * 100, 100)}%`,
+                              }}
+                            />
+                          </div>
+                          <span className="text-[10px] text-muted-foreground whitespace-nowrap">
+                            {indicator.progress_text}
+                          </span>
+                          {indicator.daily_rate > 0 && (
+                            <span className="text-[10px] text-emerald-600 whitespace-nowrap">
+                              +{formatNumber(indicator.daily_rate)}/д
+                            </span>
+                          )}
+                          {indicator.daily_rate === 0 && indicator.status === "blue" && (
+                            <span className="text-[10px] text-blue-600">отдых</span>
+                          )}
                         </div>
                       </div>
                     ))}
