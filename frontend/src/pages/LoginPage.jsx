@@ -6,15 +6,21 @@ import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogClose } from "../components/ui/dialog";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import axios from "axios";
+import { API } from "../App";
 
 export default function LoginPage() {
   const { user, login, register } = useAuth();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [loginData, setLoginData] = useState({ username: "", password: "" });
-  const [registerData, setRegisterData] = useState({ username: "", password: "", confirmPassword: "" });
+  const [registerData, setRegisterData] = useState({ username: "", password: "", confirmPassword: "", passwordHint: "" });
+  const [resetData, setResetData] = useState({ username: "", hint: "", newPassword: "", newPasswordHint: "" });
+  const [showResetDialog, setShowResetDialog] = useState(false);
+  const [hintLoaded, setHintLoaded] = useState(false);
 
   if (user) {
     return <Navigate to="/" />;
@@ -52,7 +58,7 @@ export default function LoginPage() {
       return;
     }
     setLoading(true);
-    const result = await register(registerData.username, registerData.password);
+    const result = await register(registerData.username, registerData.password, registerData.passwordHint);
     setLoading(false);
     if (result.success) {
       toast.success("Аккаунт создан!");
@@ -62,9 +68,46 @@ export default function LoginPage() {
     }
   };
 
+  const loadPasswordHint = async () => {
+    if (!resetData.username) {
+      toast.error("Введите логин");
+      return;
+    }
+    try {
+      const res = await axios.get(`${API}/auth/password-hint/${resetData.username}`);
+      setResetData({ ...resetData, hint: res.data.hint || "Подсказка не задана" });
+      setHintLoaded(true);
+    } catch (error) {
+      toast.error("Пользователь не найден");
+    }
+  };
+
+  const handleResetPassword = async () => {
+    if (!resetData.newPassword) {
+      toast.error("Введите новый пароль");
+      return;
+    }
+    if (resetData.newPassword.length < 4) {
+      toast.error("Пароль должен быть не менее 4 символов");
+      return;
+    }
+    try {
+      await axios.post(`${API}/auth/reset-password`, {
+        username: resetData.username,
+        new_password: resetData.newPassword,
+        password_hint: resetData.newPasswordHint
+      });
+      toast.success("Пароль изменён!");
+      setShowResetDialog(false);
+      setResetData({ username: "", hint: "", newPassword: "", newPasswordHint: "" });
+      setHintLoaded(false);
+    } catch (error) {
+      toast.error(error.response?.data?.detail || "Ошибка");
+    }
+  };
+
   return (
     <div className="min-h-screen flex items-center justify-center p-4 relative overflow-hidden">
-      {/* Background decoration */}
       <div className="absolute inset-0 -z-10">
         <div className="absolute top-0 left-1/4 w-72 h-72 bg-gradient-to-br from-blue-100 to-green-100 rounded-full blur-3xl opacity-50" />
         <div className="absolute bottom-0 right-1/4 w-72 h-72 bg-gradient-to-br from-amber-100 to-rose-100 rounded-full blur-3xl opacity-50" />
@@ -125,6 +168,68 @@ export default function LoginPage() {
                   {loading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
                   Войти
                 </Button>
+                <Dialog open={showResetDialog} onOpenChange={setShowResetDialog}>
+                  <DialogTrigger asChild>
+                    <button type="button" className="w-full text-xs text-muted-foreground hover:text-foreground text-center">
+                      Забыли пароль?
+                    </button>
+                  </DialogTrigger>
+                  <DialogContent className="max-w-sm">
+                    <DialogHeader>
+                      <DialogTitle>Восстановление пароля</DialogTitle>
+                    </DialogHeader>
+                    <div className="space-y-3">
+                      {!hintLoaded ? (
+                        <>
+                          <div className="space-y-1">
+                            <Label className="text-xs">Логин</Label>
+                            <Input
+                              value={resetData.username}
+                              onChange={(e) => setResetData({ ...resetData, username: e.target.value })}
+                              className="h-9"
+                              style={{ fontSize: '16px' }}
+                              placeholder="Введите ваш логин"
+                            />
+                          </div>
+                          <Button onClick={loadPasswordHint} className="w-full rounded-full h-9">
+                            Показать подсказку
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          <div className="p-3 bg-slate-100 rounded-lg">
+                            <p className="text-xs text-muted-foreground">Ваша подсказка:</p>
+                            <p className="text-sm font-medium">{resetData.hint}</p>
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-xs">Новый пароль</Label>
+                            <Input
+                              type="password"
+                              value={resetData.newPassword}
+                              onChange={(e) => setResetData({ ...resetData, newPassword: e.target.value })}
+                              className="h-9"
+                              style={{ fontSize: '16px' }}
+                              placeholder="Введите новый пароль"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-xs">Новая подсказка (необязательно)</Label>
+                            <Input
+                              value={resetData.newPasswordHint}
+                              onChange={(e) => setResetData({ ...resetData, newPasswordHint: e.target.value })}
+                              className="h-9"
+                              style={{ fontSize: '16px' }}
+                              placeholder="Подсказка для себя"
+                            />
+                          </div>
+                          <Button onClick={handleResetPassword} className="w-full rounded-full h-9">
+                            Сменить пароль
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </DialogContent>
+                </Dialog>
               </form>
             </TabsContent>
 
@@ -165,6 +270,18 @@ export default function LoginPage() {
                     placeholder="Повторите пароль"
                     value={registerData.confirmPassword}
                     onChange={(e) => setRegisterData({ ...registerData, confirmPassword: e.target.value })}
+                    className="h-9"
+                    style={{ fontSize: '16px' }}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="register-hint" className="text-xs">Подсказка для пароля (на случай если забудете)</Label>
+                  <Input
+                    id="register-hint"
+                    type="text"
+                    placeholder="Подсказка для себя"
+                    value={registerData.passwordHint}
+                    onChange={(e) => setRegisterData({ ...registerData, passwordHint: e.target.value })}
                     className="h-9"
                     style={{ fontSize: '16px' }}
                   />
