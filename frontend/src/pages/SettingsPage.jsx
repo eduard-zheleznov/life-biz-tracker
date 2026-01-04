@@ -59,7 +59,7 @@ export default function SettingsPage() {
     note: "",
     unit: "шт",
     yearly_goal: 100,
-    quick_steps: "0.1, 0.5, 1, 5",
+    quick_steps: "0.1 0.5 1 5 10",
   });
   const [telegramChatId, setTelegramChatId] = useState("");
   const [testingTelegram, setTestingTelegram] = useState(false);
@@ -86,13 +86,27 @@ export default function SettingsPage() {
     }
   }, [fetchData, user]);
 
+  // Normalize quick steps input: replace commas with dots, then parse
+  const normalizeQuickStepsInput = (value) => {
+    // Replace commas with dots for decimal numbers
+    return value.replace(/,/g, '.');
+  };
+
   // Parse quick steps string to array
   const parseQuickSteps = (str) => {
-    return str
-      .replace(/,/g, ' ')
+    const normalized = normalizeQuickStepsInput(str);
+    return normalized
       .split(/\s+/)
       .map((v) => parseFloat(v.trim()))
       .filter((v) => !isNaN(v) && v > 0);
+  };
+
+  // Handle quick steps input change with auto-replace comma to dot
+  const handleQuickStepsChange = (value, setter, field = 'quick_steps') => {
+    const normalized = normalizeQuickStepsInput(value);
+    if (typeof setter === 'function') {
+      setter((prev) => ({ ...prev, [field]: normalized }));
+    }
   };
 
   // Sphere CRUD
@@ -173,7 +187,7 @@ export default function SettingsPage() {
         note: "",
         unit: "шт",
         yearly_goal: 100,
-        quick_steps: "0.1, 0.5, 1, 5",
+        quick_steps: "0.1 0.5 1 5 10",
       });
       toast.success("Показатель создан");
     } catch (error) {
@@ -378,7 +392,7 @@ export default function SettingsPage() {
               {spheres.map((sphere) => (
                 <div
                   key={sphere.id}
-                  className="flex items-center gap-2 p-2.5 bg-secondary/30 rounded-lg"
+                  className="flex items-center gap-2 p-2.5 bg-slate-100 rounded-lg"
                   data-testid={`sphere-item-${sphere.id}`}
                 >
                   <GripVertical className="w-4 h-4 text-muted-foreground shrink-0" />
@@ -530,11 +544,11 @@ export default function SettingsPage() {
                     </div>
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-xs">Шаги ввода (через пробел или запятую)</Label>
+                    <Label className="text-xs">Шаги ввода (через пробел, например: 0.1 0.5 1 5)</Label>
                     <Input
-                      placeholder="0.1 0.5 1 5"
+                      placeholder="0.1 0.5 1 5 10"
                       value={newIndicator.quick_steps}
-                      onChange={(e) => setNewIndicator({ ...newIndicator, quick_steps: e.target.value })}
+                      onChange={(e) => handleQuickStepsChange(e.target.value, setNewIndicator)}
                       className="h-9"
                       style={{ fontSize: '16px' }}
                       data-testid="new-indicator-steps"
@@ -567,7 +581,7 @@ export default function SettingsPage() {
                   {sphereIndicators.map((indicator) => (
                     <div
                       key={indicator.id}
-                      className="flex items-center gap-2 p-2.5 bg-secondary/30 rounded-lg"
+                      className="flex items-center gap-2 p-2.5 bg-slate-100 rounded-lg"
                       data-testid={`indicator-item-${indicator.id}`}
                     >
                       <GripVertical className="w-4 h-4 text-muted-foreground shrink-0" />
@@ -594,6 +608,8 @@ export default function SettingsPage() {
                           <EditIndicatorForm
                             indicator={indicator}
                             onSave={(data) => updateIndicator(indicator.id, data)}
+                            normalizeQuickStepsInput={normalizeQuickStepsInput}
+                            parseQuickSteps={parseQuickSteps}
                           />
                         </DialogContent>
                       </Dialog>
@@ -636,7 +652,7 @@ export default function SettingsPage() {
 }
 
 // Edit indicator form component
-function EditIndicatorForm({ indicator, onSave }) {
+function EditIndicatorForm({ indicator, onSave, normalizeQuickStepsInput, parseQuickSteps }) {
   const [formData, setFormData] = useState({
     name: indicator.name,
     note: indicator.note || "",
@@ -645,12 +661,9 @@ function EditIndicatorForm({ indicator, onSave }) {
     quick_steps: indicator.quick_steps.join(" "),
   });
 
-  const parseQuickSteps = (str) => {
-    return str
-      .replace(/,/g, ' ')
-      .split(/\s+/)
-      .map((v) => parseFloat(v.trim()))
-      .filter((v) => !isNaN(v) && v > 0);
+  const handleQuickStepsChange = (value) => {
+    const normalized = normalizeQuickStepsInput(value);
+    setFormData((prev) => ({ ...prev, quick_steps: normalized }));
   };
 
   const handleSave = () => {
@@ -713,7 +726,7 @@ function EditIndicatorForm({ indicator, onSave }) {
           <Label className="text-xs">Шаги ввода (через пробел)</Label>
           <Input
             value={formData.quick_steps}
-            onChange={(e) => setFormData({ ...formData, quick_steps: e.target.value })}
+            onChange={(e) => handleQuickStepsChange(e.target.value)}
             className="h-9"
             style={{ fontSize: '16px' }}
           />
