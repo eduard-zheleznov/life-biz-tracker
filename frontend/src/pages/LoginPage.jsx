@@ -79,9 +79,16 @@ export default function LoginPage() {
     passwordHint: "",
     workspaces: ["life"]
   });
-  const [resetData, setResetData] = useState({ username: "", hint: "", newPassword: "", newPasswordHint: "" });
+  const [resetData, setResetData] = useState({ 
+    username: "", 
+    hint: "", 
+    oldPassword: "",
+    newPassword: "", 
+    confirmNewPassword: "",
+    newPasswordHint: "" 
+  });
   const [showResetDialog, setShowResetDialog] = useState(false);
-  const [hintLoaded, setHintLoaded] = useState(false);
+  const [resetStep, setResetStep] = useState(1); // 1: username, 2: verify old password, 3: set new password
 
   if (user) {
     return <Navigate to="/" />;
