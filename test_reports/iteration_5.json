@@ -86,7 +86,7 @@
   "test_credentials": {
     "test_user": "bizuser",
     "test_password": "testpassword",
-    "api_url": "https://lifegoals-2.preview.emergentagent.com"
+    "api_url": "https://lifespheretracker.preview.emergentagent.com"
   },
   
   "seed_data_creation": "Test created temporary businesses and indicators during testing, cleaned up after tests",

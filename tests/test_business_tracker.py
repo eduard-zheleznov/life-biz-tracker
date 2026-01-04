@@ -7,7 +7,7 @@ import requests
 import os
 import uuid
 
-BASE_URL = os.environ.get('REACT_APP_BACKEND_URL', 'https://lifegoals-2.preview.emergentagent.com')
+BASE_URL = os.environ.get('REACT_APP_BACKEND_URL', 'https://lifespheretracker.preview.emergentagent.com')
 
 # Test credentials - existing user for business tests
 BIZ_USER = "bizuser"

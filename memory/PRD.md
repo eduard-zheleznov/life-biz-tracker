@@ -88,4 +88,4 @@
 
 ## Credentials
 - Test User: `bizuser` / `testpassword`
-- API URL: `https://lifegoals-2.preview.emergentagent.com`
+- API URL: `https://lifespheretracker.preview.emergentagent.com`
