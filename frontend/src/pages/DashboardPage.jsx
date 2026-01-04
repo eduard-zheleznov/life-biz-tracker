@@ -451,11 +451,11 @@ export default function DashboardPage() {
               </DialogTrigger>
               <DialogContent className="max-w-sm">
                 <DialogHeader>
-                  <DialogTitle>Инструкция</DialogTitle>
+                  <DialogTitle className="text-center">Инструкция</DialogTitle>
                 </DialogHeader>
                 <div className="space-y-4">
-                  <p className="text-sm text-muted-foreground">
-                    Сервис создан, чтобы улучшать важные для вас показатели. Посмотрите видео.
+                  <p className="text-sm text-muted-foreground text-center">
+                    Сервис создан, чтобы улучшать важные<br />для вас показатели. Посмотрите видео.
                   </p>
                   <div className="aspect-video bg-slate-100 rounded-lg flex items-center justify-center">
                     <span className="text-muted-foreground text-sm">Видео инструкция</span>
