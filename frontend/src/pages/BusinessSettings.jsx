@@ -911,70 +911,28 @@ export default function BusinessSettings() {
               return (
                 <div key={sphere.id} className="space-y-1.5">
                   <h3 className="font-medium text-xs text-muted-foreground">{sphere.name}</h3>
-                  {sphereIndicators.map((indicator) => (
-                    <div
-                      key={indicator.id}
-                      className="flex items-center gap-2 p-2.5 bg-slate-100 rounded-lg"
+                  <DndContext
+                    sensors={sensors}
+                    collisionDetection={closestCenter}
+                    onDragEnd={(event) => handleIndicatorDragEnd(event, sphere.id)}
+                  >
+                    <SortableContext
+                      items={sphereIndicators.map(i => i.id)}
+                      strategy={verticalListSortingStrategy}
                     >
-                      <GripVertical className="w-4 h-4 text-muted-foreground shrink-0" />
-                      
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-1">
-                          <span className="text-sm font-medium truncate">{indicator.name}</span>
-                          {indicator.input_type === "formula" && (
-                            <Calculator className="w-3 h-3 text-blue-500 shrink-0" />
-                          )}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          {indicator.input_type === "formula" 
-                            ? "Формула" 
-                            : `Цель: ${indicator.yearly_goal} ${indicator.unit}`
-                          }
-                        </div>
-                      </div>
-                      
-                      <Dialog>
-                        <DialogTrigger asChild>
-                          <Button variant="ghost" size="icon" className="h-8 w-8">
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </Button>
-                        </DialogTrigger>
-                        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
-                          <DialogHeader>
-                            <DialogTitle>Редактировать</DialogTitle>
-                            <DialogDescription>{indicator.name}</DialogDescription>
-                          </DialogHeader>
-                          <EditIndicatorForm
+                      <div className="space-y-1.5">
+                        {sphereIndicators.map((indicator) => (
+                          <SortableIndicatorItemWithEdit
+                            key={indicator.id}
                             indicator={indicator}
                             allIndicators={indicators}
-                            onSave={(data) => updateIndicator(indicator.id, data)}
+                            onDelete={deleteIndicator}
+                            onUpdate={updateIndicator}
                           />
-                        </DialogContent>
-                      </Dialog>
-                      
-                      <AlertDialog>
-                        <AlertDialogTrigger asChild>
-                          <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive">
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </Button>
-                        </AlertDialogTrigger>
-                        <AlertDialogContent>
-                          <AlertDialogHeader>
-                            <AlertDialogTitle>Удалить показатель?</AlertDialogTitle>
-                            <AlertDialogDescription>
-                              Данные будут удалены безвозвратно.
-                            </AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <AlertDialogFooter>
-                            <AlertDialogCancel>Отмена</AlertDialogCancel>
-                            <AlertDialogAction onClick={() => deleteIndicator(indicator.id)}>
-                              Удалить
-                            </AlertDialogAction>
-                          </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
-                    </div>
-                  ))}
+                        ))}
+                      </div>
+                    </SortableContext>
+                  </DndContext>
                 </div>
               );
             })}
