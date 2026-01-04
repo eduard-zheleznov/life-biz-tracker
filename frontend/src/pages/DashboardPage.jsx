@@ -48,6 +48,67 @@ const PERIODS = [
   { value: "quarter", label: "Квартал", passed: 4 },
 ];
 
+// Adaptive Quick Add Buttons component
+function QuickAddButtons({ indicator, onQuickAdd, formatNumber }) {
+  const [visibleCount, setVisibleCount] = useState(5);
+  const containerRef = useRef(null);
+  const steps = indicator.quick_steps || [];
+  
+  // Determine how many buttons to show based on value length
+  useEffect(() => {
+    const valueStr = formatNumber(indicator.accumulated_value);
+    const goalStr = formatNumber(indicator.yearly_goal);
+    const combinedLength = valueStr.length + goalStr.length;
+    
+    // Adaptive: reduce visible buttons if values are long
+    if (combinedLength > 10) {
+      setVisibleCount(Math.max(2, 5 - Math.floor((combinedLength - 10) / 3)));
+    } else {
+      setVisibleCount(5);
+    }
+  }, [indicator.accumulated_value, indicator.yearly_goal, formatNumber]);
+
+  const visibleSteps = steps.slice(0, visibleCount);
+  const hiddenSteps = steps.slice(visibleCount);
+
+  return (
+    <div ref={containerRef} className="flex items-center gap-0.5 flex-1 min-w-0 overflow-hidden">
+      {visibleSteps.map((step) => (
+        <button
+          key={step}
+          onClick={() => onQuickAdd(indicator.id, step)}
+          className="h-7 min-w-[26px] px-1 rounded-full text-[11px] font-medium bg-white/80 hover:bg-white active:bg-primary active:text-primary-foreground transition-all active:scale-95 shrink-0"
+          data-testid={`quick-add-${indicator.id}-${step}`}
+        >
+          {formatNumber(step)}
+        </button>
+      ))}
+      {hiddenSteps.length > 0 && (
+        <Popover>
+          <PopoverTrigger asChild>
+            <button className="h-7 w-7 rounded-full text-xs font-medium bg-white/80 hover:bg-white flex items-center justify-center shrink-0">
+              <MoreHorizontal className="w-3.5 h-3.5" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent className="w-auto p-2">
+            <div className="flex gap-1 flex-wrap">
+              {hiddenSteps.map((step) => (
+                <button
+                  key={step}
+                  onClick={() => onQuickAdd(indicator.id, step)}
+                  className="h-7 min-w-[32px] px-2 rounded-full text-xs font-medium bg-secondary hover:bg-secondary/80 active:bg-primary active:text-primary-foreground transition-all"
+                >
+                  {formatNumber(step)}
+                </button>
+              ))}
+            </div>
+          </PopoverContent>
+        </Popover>
+      )}
+    </div>
+  );
+}
+
 export default function DashboardPage() {
   const navigate = useNavigate();
   const { user, logout, updateUser } = useAuth();
