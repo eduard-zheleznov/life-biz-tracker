@@ -294,8 +294,8 @@ export default function DashboardPage() {
 
   const markInstructionsSeen = async () => {
     try {
-      await axios.post(`${API}/auth/mark-instructions-seen`);
-      updateUser({ seen_instructions: true });
+      await axios.post(`${API}/auth/mark-instructions-seen?workspace=life`);
+      updateUser({ seen_instructions_life: true });
     } catch (e) {
       // ignore
     }
