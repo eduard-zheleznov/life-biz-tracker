@@ -607,7 +607,7 @@ export default function DashboardPage() {
                             </Popover>
                           )}
 
-                          {/* Custom Add Button (+) */}
+                          {/* Custom Add Button (+) - always first */}
                           <Popover open={addingValue === indicator.id} onOpenChange={(open) => {
                             if (!open) {
                               setAddingValue(null);
@@ -617,7 +617,7 @@ export default function DashboardPage() {
                             <PopoverTrigger asChild>
                               <button
                                 onClick={() => setAddingValue(indicator.id)}
-                                className="h-7 w-7 rounded-full text-xs font-bold bg-blue-100 hover:bg-blue-200 text-blue-700 flex items-center justify-center transition-all shrink-0"
+                                className="h-7 w-7 rounded-full text-sm font-bold bg-blue-100 hover:bg-blue-200 text-blue-700 flex items-center justify-center transition-all shrink-0"
                                 data-testid={`custom-add-btn-${indicator.id}`}
                               >
                                 +
@@ -650,41 +650,12 @@ export default function DashboardPage() {
                             </PopoverContent>
                           </Popover>
 
-                          {/* Quick Add Buttons (without +) */}
-                          <div className="flex items-center gap-0.5 flex-1 min-w-0">
-                            {indicator.quick_steps.slice(0, 5).map((step) => (
-                              <button
-                                key={step}
-                                onClick={() => handleQuickAdd(indicator.id, step)}
-                                className="h-7 min-w-[28px] px-1 rounded-full text-[11px] font-medium bg-white/80 hover:bg-white active:bg-primary active:text-primary-foreground transition-all active:scale-95"
-                                data-testid={`quick-add-${indicator.id}-${step}`}
-                              >
-                                {formatNumber(step)}
-                              </button>
-                            ))}
-                            {indicator.quick_steps.length > 5 && (
-                              <Popover>
-                                <PopoverTrigger asChild>
-                                  <button className="h-7 w-7 rounded-full text-xs font-medium bg-white/80 hover:bg-white flex items-center justify-center shrink-0">
-                                    <MoreHorizontal className="w-3.5 h-3.5" />
-                                  </button>
-                                </PopoverTrigger>
-                                <PopoverContent className="w-auto p-2">
-                                  <div className="flex gap-1 flex-wrap">
-                                    {indicator.quick_steps.slice(5).map((step) => (
-                                      <button
-                                        key={step}
-                                        onClick={() => handleQuickAdd(indicator.id, step)}
-                                        className="h-7 min-w-[32px] px-2 rounded-full text-xs font-medium bg-secondary hover:bg-secondary/80 active:bg-primary active:text-primary-foreground transition-all"
-                                      >
-                                        {formatNumber(step)}
-                                      </button>
-                                    ))}
-                                  </div>
-                                </PopoverContent>
-                              </Popover>
-                            )}
-                          </div>
+                          {/* Quick Add Buttons (without + symbol, adaptive visibility) */}
+                          <QuickAddButtons
+                            indicator={indicator}
+                            onQuickAdd={handleQuickAdd}
+                            formatNumber={formatNumber}
+                          />
 
                           {/* Value display */}
                           <div className="flex items-center gap-0.5 shrink-0">
