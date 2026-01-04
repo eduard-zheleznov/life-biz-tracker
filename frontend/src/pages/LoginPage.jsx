@@ -58,10 +58,10 @@ function AnimatedTitle() {
 
   return (
     <span className="inline-flex items-baseline justify-center">
-      <span>Трекер{text ? " " : ""}</span>
-      <span className="text-primary">{text}</span>
+      <span>Трекер</span>
+      <span className="text-primary">{text ? ` ${text}` : ""}</span>
       <span 
-        className={`ml-0.5 text-primary transition-opacity duration-100 ${showCursor ? 'opacity-100' : 'opacity-0'}`}
+        className={`text-primary transition-opacity duration-100 ${showCursor ? 'opacity-100' : 'opacity-0'}`}
       >|</span>
     </span>
   );
