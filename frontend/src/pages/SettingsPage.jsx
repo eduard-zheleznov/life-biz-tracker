@@ -52,6 +52,22 @@ import {
   X,
   ExternalLink,
 } from "lucide-react";
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+  useSortable,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 
 const UNIT_OPTIONS = ["Часы", "Минуты", "Штуки", "Дни", "Деньги"];
 const PERIOD_OPTIONS = [
