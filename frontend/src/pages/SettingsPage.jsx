@@ -79,6 +79,163 @@ const PERIOD_OPTIONS = [
 ];
 const NOTIFICATION_TIMES = ["06:00", "09:00", "12:00", "14:00", "18:00", "20:00", "22:00"];
 
+// Sortable Sphere Item for Life Tracker
+function SortableLifeSphereItem({ sphere, indicators, onEdit, onDelete, editingSphereId, editingSphereValue, setEditingSphereValue, saveSphereName }) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: sphere.id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className="flex items-center gap-2 p-2 bg-slate-100 rounded-lg"
+    >
+      <button
+        {...attributes}
+        {...listeners}
+        className="cursor-grab active:cursor-grabbing touch-none"
+      >
+        <GripVertical className="w-4 h-4 text-muted-foreground shrink-0" />
+      </button>
+      {editingSphereId === sphere.id ? (
+        <Input
+          value={editingSphereValue}
+          onChange={(e) => setEditingSphereValue(e.target.value)}
+          onBlur={() => saveSphereName(sphere.id)}
+          onKeyDown={(e) => e.key === "Enter" && saveSphereName(sphere.id)}
+          autoFocus
+          className="flex-1 h-8"
+          style={{ fontSize: '16px' }}
+        />
+      ) : (
+        <span
+          className="flex-1 text-sm cursor-pointer"
+          onClick={() => onEdit(sphere)}
+        >
+          {sphere.name}
+        </span>
+      )}
+      <span className="text-xs text-muted-foreground">
+        {indicators.filter((i) => i.sphere_id === sphere.id).length}
+      </span>
+      <AlertDialog>
+        <AlertDialogTrigger asChild>
+          <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive">
+            <Trash2 className="w-4 h-4" />
+          </Button>
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Удалить сферу?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Все показатели в этой сфере будут удалены.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Отмена</AlertDialogCancel>
+            <AlertDialogAction onClick={() => onDelete(sphere.id)}>
+              Удалить
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
+// Sortable Indicator Item for Life Tracker
+function SortableLifeIndicatorItem({ indicator, onDelete, onUpdate, allIndicators }) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: indicator.id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className="flex items-center gap-2 p-2.5 bg-slate-100 rounded-lg"
+    >
+      <button
+        {...attributes}
+        {...listeners}
+        className="cursor-grab active:cursor-grabbing touch-none"
+      >
+        <GripVertical className="w-4 h-4 text-muted-foreground shrink-0" />
+      </button>
+      
+      <div className="flex-1 min-w-0">
+        <span className="text-sm font-medium truncate block">{indicator.name}</span>
+        <span className="text-xs text-muted-foreground">
+          Цель: {indicator.yearly_goal} {indicator.unit}
+        </span>
+      </div>
+      
+      <Dialog>
+        <DialogTrigger asChild>
+          <Button variant="ghost" size="icon" className="h-8 w-8">
+            <Edit2 className="w-3.5 h-3.5" />
+          </Button>
+        </DialogTrigger>
+        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Редактировать</DialogTitle>
+            <DialogDescription>{indicator.name}</DialogDescription>
+          </DialogHeader>
+          <EditLifeIndicatorForm
+            indicator={indicator}
+            onSave={(data) => onUpdate(indicator.id, data)}
+          />
+        </DialogContent>
+      </Dialog>
+      
+      <AlertDialog>
+        <AlertDialogTrigger asChild>
+          <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive">
+            <Trash2 className="w-3.5 h-3.5" />
+          </Button>
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Удалить показатель?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Данные будут удалены безвозвратно.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Отмена</AlertDialogCancel>
+            <AlertDialogAction onClick={() => onDelete(indicator.id)}>
+              Удалить
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
 export default function SettingsPage() {
   const navigate = useNavigate();
   const { user, updateUser } = useAuth();
