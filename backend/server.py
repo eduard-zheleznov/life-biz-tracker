@@ -581,9 +581,13 @@ async def register(data: UserCreate):
         "notification_settings": {
             "enabled": True,
             "times": ["09:00"],
-            "statuses": ["red"]
+            "statuses": ["red"],
+            "notify_green": False,
+            "reminder_enabled": False,
+            "reminder_hours": 24
         },
-        "seen_instructions": False,
+        "seen_instructions_life": False,
+        "seen_instructions_business": False,
         "workspaces": workspaces,
         "created_at": datetime.now(timezone.utc).isoformat()
     }
@@ -624,7 +628,10 @@ async def register(data: UserCreate):
                     "formula_indicators": [],
                     "reference_value": None,
                     "reference_type": None,
-                    "business_id": None
+                    "business_id": None,
+                    "reminder_enabled": False,
+                    "reminder_hours": 24,
+                    "last_updated": datetime.now(timezone.utc).isoformat()
                 }
                 await db.indicators.insert_one(indicator)
     
@@ -634,7 +641,8 @@ async def register(data: UserCreate):
         "user": {
             "id": user_id, 
             "username": data.username, 
-            "seen_instructions": False,
+            "seen_instructions_life": False,
+            "seen_instructions_business": False,
             "workspaces": workspaces
         }
     }
