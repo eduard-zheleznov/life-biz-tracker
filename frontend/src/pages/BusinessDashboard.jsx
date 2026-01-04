@@ -187,6 +187,44 @@ export default function BusinessDashboard() {
     }
   };
 
+  // Reflections
+  const openReflectionSheet = async (indicator) => {
+    setSelectedIndicator(indicator);
+    setReflectionSheetOpen(true);
+    try {
+      const res = await axios.get(`${API}/reflections?indicator_id=${indicator.id}`);
+      setReflections(res.data);
+    } catch (e) {
+      setReflections([]);
+    }
+  };
+
+  const createReflection = async () => {
+    if (!newReflection.trim() || !selectedIndicator) return;
+    try {
+      const res = await axios.post(`${API}/reflections`, {
+        indicator_id: selectedIndicator.id,
+        text: newReflection,
+        decision_made: false
+      });
+      setReflections([res.data, ...reflections]);
+      setNewReflection("");
+    } catch (e) {
+      toast.error("Ошибка создания рефлексии");
+    }
+  };
+
+  const toggleReflectionDecision = async (reflectionId, currentDecision) => {
+    try {
+      await axios.put(`${API}/reflections/${reflectionId}`, { decision_made: !currentDecision });
+      setReflections(reflections.map(r => 
+        r.id === reflectionId ? { ...r, decision_made: !currentDecision } : r
+      ));
+    } catch (e) {
+      toast.error("Ошибка");
+    }
+  };
+
   const loadHistory = async () => {
     try {
       const res = await axios.get(`${API}/history?workspace=business&business_id=${businessId}`);
