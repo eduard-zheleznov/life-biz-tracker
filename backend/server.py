@@ -7,7 +7,7 @@ import os
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field
-from typing import List, Optional
+from typing import List, Optional, Literal
 import uuid
 from datetime import datetime, timezone, timedelta
 import jwt
@@ -15,6 +15,7 @@ import bcrypt
 import httpx
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from contextlib import asynccontextmanager
+import calendar
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -27,7 +28,7 @@ db = client[os.environ['DB_NAME']]
 # JWT settings
 JWT_SECRET = os.environ.get('JWT_SECRET', 'super-secret-key-change-in-production')
 JWT_ALGORITHM = "HS256"
-JWT_EXPIRATION_DAYS = 365  # Long session
+JWT_EXPIRATION_DAYS = 365
 
 # Telegram settings
 TELEGRAM_TOKEN = os.environ.get('TELEGRAM_BOT_TOKEN', '')
@@ -44,12 +45,13 @@ scheduler = AsyncIOScheduler()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup
-    scheduler.add_job(send_daily_notifications, 'cron', hour=9, minute=0)
+    # Startup - add multiple notification jobs
+    scheduler.add_job(check_and_send_notifications, 'cron', hour=9, minute=0, id='notify_9')
+    scheduler.add_job(check_and_send_notifications, 'cron', hour=14, minute=0, id='notify_14')
+    scheduler.add_job(check_and_send_notifications, 'cron', hour=20, minute=0, id='notify_20')
     scheduler.start()
     logger.info("Scheduler started")
     yield
-    # Shutdown
     scheduler.shutdown()
     client.close()
 
@@ -62,15 +64,28 @@ api_router = APIRouter(prefix="/api")
 class UserCreate(BaseModel):
     username: str
     password: str
+    password_hint: Optional[str] = ""
 
 class UserLogin(BaseModel):
     username: str
     password: str
 
+class PasswordReset(BaseModel):
+    username: str
+    new_password: str
+    password_hint: Optional[str] = ""
+
 class UserResponse(BaseModel):
     id: str
     username: str
     telegram_chat_id: Optional[str] = None
+    notification_settings: Optional[dict] = None
+    seen_instructions: bool = False
+
+class NotificationSettingsUpdate(BaseModel):
+    enabled: bool = True
+    times: List[str] = ["09:00"]  # List of times like ["09:00", "14:00", "20:00"]
+    statuses: List[str] = ["red"]  # List of statuses: ["red", "yellow", "blue"]
 
 class SphereCreate(BaseModel):
     name: str
@@ -92,9 +107,11 @@ class IndicatorCreate(BaseModel):
     name: str
     sphere_id: str
     note: Optional[str] = ""
-    unit: Optional[str] = ""
+    unit: Optional[str] = "Штуки"
     yearly_goal: float = 0
-    quick_steps: List[float] = [0.1, 0.5, 1]
+    goal_period: str = "year"  # year, quarter, month, week, or number of days
+    goal_period_days: Optional[int] = None  # Custom days if goal_period is "custom"
+    quick_steps: List[float] = [0.1, 0.5, 1, 5, 10]
     order: int = 0
 
 class IndicatorUpdate(BaseModel):
@@ -102,6 +119,8 @@ class IndicatorUpdate(BaseModel):
     note: Optional[str] = None
     unit: Optional[str] = None
     yearly_goal: Optional[float] = None
+    goal_period: Optional[str] = None
+    goal_period_days: Optional[int] = None
     quick_steps: Optional[List[float]] = None
     accumulated_value: Optional[float] = None
     order: Optional[int] = None
@@ -113,11 +132,12 @@ class IndicatorResponse(BaseModel):
     note: str
     unit: str
     yearly_goal: float
+    goal_period: str
+    goal_period_days: Optional[int]
     quick_steps: List[float]
     accumulated_value: float
     order: int
     user_id: str
-    # Calculated fields
     progress_ratio: float = 0
     status: str = "green"
     progress_text: str = "0% из 0%"
@@ -147,7 +167,7 @@ class TelegramConnectRequest(BaseModel):
     chat_id: str
 
 class ReorderRequest(BaseModel):
-    items: List[dict]  # [{id: str, order: int}]
+    items: List[dict]
 
 
 # ============ AUTH HELPERS ============
@@ -176,7 +196,48 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(s
         raise HTTPException(status_code=401, detail="Invalid token")
 
 
-# ============ CALCULATION HELPERS ============
+# ============ PERIOD CALCULATION HELPERS ============
+
+def get_period_info(goal_period: str, goal_period_days: Optional[int] = None):
+    """Calculate days passed and total days for a given period"""
+    now = datetime.now(timezone.utc)
+    
+    if goal_period == "year":
+        start_of_year = datetime(now.year, 1, 1, tzinfo=timezone.utc)
+        days_passed = (now - start_of_year).days + 1
+        days_total = 366 if calendar.isleap(now.year) else 365
+    elif goal_period == "quarter":
+        quarter = (now.month - 1) // 3
+        quarter_start_month = quarter * 3 + 1
+        start_of_quarter = datetime(now.year, quarter_start_month, 1, tzinfo=timezone.utc)
+        if quarter == 3:
+            end_of_quarter = datetime(now.year + 1, 1, 1, tzinfo=timezone.utc)
+        else:
+            end_of_quarter = datetime(now.year, quarter_start_month + 3, 1, tzinfo=timezone.utc)
+        days_passed = (now - start_of_quarter).days + 1
+        days_total = (end_of_quarter - start_of_quarter).days
+    elif goal_period == "month":
+        start_of_month = datetime(now.year, now.month, 1, tzinfo=timezone.utc)
+        days_passed = now.day
+        days_total = calendar.monthrange(now.year, now.month)[1]
+    elif goal_period == "week":
+        days_passed = now.weekday() + 1
+        days_total = 7
+    elif goal_period == "custom" and goal_period_days:
+        # Custom period - assume started from beginning of year for simplicity
+        start_of_year = datetime(now.year, 1, 1, tzinfo=timezone.utc)
+        days_from_year_start = (now - start_of_year).days + 1
+        days_passed = days_from_year_start % goal_period_days
+        if days_passed == 0:
+            days_passed = goal_period_days
+        days_total = goal_period_days
+    else:
+        # Default to year
+        start_of_year = datetime(now.year, 1, 1, tzinfo=timezone.utc)
+        days_passed = (now - start_of_year).days + 1
+        days_total = 366 if calendar.isleap(now.year) else 365
+    
+    return days_passed, days_total
 
 def get_days_passed() -> int:
     now = datetime.now(timezone.utc)
@@ -185,19 +246,21 @@ def get_days_passed() -> int:
 
 def get_days_in_year() -> int:
     now = datetime.now(timezone.utc)
-    return 366 if (now.year % 4 == 0 and (now.year % 100 != 0 or now.year % 400 == 0)) else 365
+    return 366 if calendar.isleap(now.year) else 365
 
 def calculate_indicator_stats(indicator: dict) -> dict:
     B = indicator.get("accumulated_value", 0)
     D = indicator.get("yearly_goal", 0)
-    days_passed = get_days_passed()
-    days_in_year = get_days_in_year()
+    goal_period = indicator.get("goal_period", "year")
+    goal_period_days = indicator.get("goal_period_days")
     
-    # Progress ratio F = (B/D) / (days_passed/days_in_year)
+    days_passed, days_total = get_period_info(goal_period, goal_period_days)
+    
+    # Progress ratio F = (B/D) / (days_passed/days_total)
     if D == 0 or days_passed == 0:
         F = 0
     else:
-        F = (B / D) / (days_passed / days_in_year)
+        F = (B / D) / (days_passed / days_total)
     
     # Status based on F
     if F >= 1.2:
@@ -214,30 +277,24 @@ def calculate_indicator_stats(indicator: dict) -> dict:
         X = round((B / D) * 100)
     else:
         X = 0
-    Y = round((days_passed / days_in_year) * 100)
+    Y = round((days_passed / days_total) * 100)
     progress_text = f"{X}% из {Y}%"
     
-    # Daily rate calculation with improved logic for ahead scenarios
-    days_remaining = days_in_year - days_passed
+    # Daily rate calculation with improved logic
+    days_remaining = days_total - days_passed
     if days_remaining > 0 and D > 0:
         base = (D - B) / days_remaining
         if F >= 1.2:
-            # 20%+ ahead - no need to do anything today
             daily_rate = 0
         elif F >= 1.1:
-            # 10-20% ahead - reduce by 50%
             daily_rate = max(0, base * 0.5)
         elif F >= 1.0:
-            # 0-10% ahead - reduce by 25%
             daily_rate = max(0, base * 0.75)
         elif F >= 0.9:
-            # Slightly behind - normal rate
             daily_rate = max(0, base)
         elif F >= 0.7:
-            # Behind - increase by 20%
             daily_rate = base * 1.2
         else:
-            # Significantly behind - increase by 50%
             daily_rate = base * 1.5
         daily_rate = round(daily_rate, 1)
     else:
@@ -265,7 +322,14 @@ async def register(data: UserCreate):
         "id": user_id,
         "username": data.username,
         "password_hash": hash_password(data.password),
+        "password_hint": data.password_hint or "",
         "telegram_chat_id": None,
+        "notification_settings": {
+            "enabled": True,
+            "times": ["09:00"],
+            "statuses": ["red"]
+        },
+        "seen_instructions": False,
         "created_at": datetime.now(timezone.utc).isoformat()
     }
     await db.users.insert_one(user)
@@ -283,16 +347,17 @@ async def register(data: UserCreate):
         }
         await db.spheres.insert_one(sphere)
         
-        # Create default indicators for each sphere (3 per sphere)
         for j in range(3):
             indicator = {
                 "id": str(uuid.uuid4()),
                 "name": f"Показатель {j+1}",
                 "sphere_id": sphere_id,
                 "note": "",
-                "unit": "шт",
+                "unit": "Штуки",
                 "yearly_goal": 100,
-                "quick_steps": [0.1, 0.5, 1, 5],
+                "goal_period": "year",
+                "goal_period_days": None,
+                "quick_steps": [0.1, 0.5, 1, 5, 10],
                 "accumulated_value": 0,
                 "order": j,
                 "user_id": user_id
@@ -300,7 +365,7 @@ async def register(data: UserCreate):
             await db.indicators.insert_one(indicator)
     
     token = create_token(user_id)
-    return {"token": token, "user": {"id": user_id, "username": data.username}}
+    return {"token": token, "user": {"id": user_id, "username": data.username, "seen_instructions": False}}
 
 @api_router.post("/auth/login", response_model=dict)
 async def login(data: UserLogin):
@@ -309,11 +374,76 @@ async def login(data: UserLogin):
         raise HTTPException(status_code=401, detail="Invalid credentials")
     
     token = create_token(user["id"])
-    return {"token": token, "user": {"id": user["id"], "username": user["username"], "telegram_chat_id": user.get("telegram_chat_id")}}
+    return {
+        "token": token, 
+        "user": {
+            "id": user["id"], 
+            "username": user["username"], 
+            "telegram_chat_id": user.get("telegram_chat_id"),
+            "notification_settings": user.get("notification_settings"),
+            "seen_instructions": user.get("seen_instructions", False)
+        }
+    }
 
 @api_router.get("/auth/me", response_model=UserResponse)
 async def get_me(user: dict = Depends(get_current_user)):
-    return {"id": user["id"], "username": user["username"], "telegram_chat_id": user.get("telegram_chat_id")}
+    return {
+        "id": user["id"], 
+        "username": user["username"], 
+        "telegram_chat_id": user.get("telegram_chat_id"),
+        "notification_settings": user.get("notification_settings"),
+        "seen_instructions": user.get("seen_instructions", False)
+    }
+
+@api_router.get("/auth/password-hint/{username}")
+async def get_password_hint(username: str):
+    user = await db.users.find_one({"username": username})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    return {"hint": user.get("password_hint", "")}
+
+@api_router.post("/auth/reset-password")
+async def reset_password(data: PasswordReset):
+    user = await db.users.find_one({"username": data.username})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    await db.users.update_one(
+        {"username": data.username},
+        {"$set": {
+            "password_hash": hash_password(data.new_password),
+            "password_hint": data.password_hint or ""
+        }}
+    )
+    return {"message": "Password reset successful"}
+
+@api_router.post("/auth/mark-instructions-seen")
+async def mark_instructions_seen(user: dict = Depends(get_current_user)):
+    await db.users.update_one(
+        {"id": user["id"]},
+        {"$set": {"seen_instructions": True}}
+    )
+    return {"message": "Instructions marked as seen"}
+
+
+# ============ NOTIFICATION SETTINGS ============
+
+@api_router.put("/notification-settings")
+async def update_notification_settings(data: NotificationSettingsUpdate, user: dict = Depends(get_current_user)):
+    settings = {
+        "enabled": data.enabled,
+        "times": data.times,
+        "statuses": data.statuses
+    }
+    await db.users.update_one(
+        {"id": user["id"]},
+        {"$set": {"notification_settings": settings}}
+    )
+    return {"message": "Settings updated", "notification_settings": settings}
+
+@api_router.get("/notification-settings")
+async def get_notification_settings(user: dict = Depends(get_current_user)):
+    return user.get("notification_settings", {"enabled": True, "times": ["09:00"], "statuses": ["red"]})
 
 
 # ============ SPHERES ROUTES ============
@@ -358,9 +488,7 @@ async def delete_sphere(sphere_id: str, user: dict = Depends(get_current_user)):
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Sphere not found")
     
-    # Delete all indicators in this sphere
     await db.indicators.delete_many({"sphere_id": sphere_id})
-    # Delete all reflections for those indicators
     await db.reflections.delete_many({"sphere_id": sphere_id})
     
     return {"message": "Sphere deleted"}
@@ -391,7 +519,6 @@ async def get_indicator(indicator_id: str, user: dict = Depends(get_current_user
 
 @api_router.post("/indicators", response_model=IndicatorResponse)
 async def create_indicator(data: IndicatorCreate, user: dict = Depends(get_current_user)):
-    # Verify sphere exists
     sphere = await db.spheres.find_one({"id": data.sphere_id, "user_id": user["id"]})
     if not sphere:
         raise HTTPException(status_code=404, detail="Sphere not found")
@@ -402,8 +529,10 @@ async def create_indicator(data: IndicatorCreate, user: dict = Depends(get_curre
         "name": data.name,
         "sphere_id": data.sphere_id,
         "note": data.note or "",
-        "unit": data.unit or "",
+        "unit": data.unit or "Штуки",
         "yearly_goal": data.yearly_goal,
+        "goal_period": data.goal_period,
+        "goal_period_days": data.goal_period_days,
         "quick_steps": data.quick_steps,
         "accumulated_value": 0,
         "order": data.order,
@@ -449,7 +578,6 @@ async def delete_indicator(indicator_id: str, user: dict = Depends(get_current_u
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Indicator not found")
     
-    # Delete all reflections for this indicator
     await db.reflections.delete_many({"indicator_id": indicator_id})
     
     return {"message": "Indicator deleted"}
@@ -476,7 +604,6 @@ async def get_reflections(indicator_id: Optional[str] = None, user: dict = Depen
 
 @api_router.post("/reflections", response_model=ReflectionResponse)
 async def create_reflection(data: ReflectionCreate, user: dict = Depends(get_current_user)):
-    # Verify indicator exists
     indicator = await db.indicators.find_one({"id": data.indicator_id, "user_id": user["id"]})
     if not indicator:
         raise HTTPException(status_code=404, detail="Indicator not found")
@@ -537,7 +664,6 @@ async def disconnect_telegram(user: dict = Depends(get_current_user)):
 
 @api_router.post("/telegram/webhook")
 async def telegram_webhook(request: Request):
-    """Handle incoming Telegram messages"""
     try:
         data = await request.json()
         message = data.get("message", {})
@@ -545,7 +671,6 @@ async def telegram_webhook(request: Request):
         text = message.get("text", "")
         
         if text == "/start":
-            # Send welcome message with instructions
             await send_telegram_message(
                 chat_id,
                 f"Привет! Ваш Chat ID: {chat_id}\n\nСкопируйте этот ID и вставьте его в настройках трекера для подключения уведомлений."
@@ -558,19 +683,17 @@ async def telegram_webhook(request: Request):
 
 @api_router.post("/telegram/test")
 async def test_telegram(user: dict = Depends(get_current_user)):
-    """Send test notification"""
     chat_id = user.get("telegram_chat_id")
     if not chat_id:
         raise HTTPException(status_code=400, detail="Telegram not connected")
     
-    await send_telegram_message(chat_id, "Тестовое уведомление от Life Sphere Tracker!")
+    await send_telegram_message(chat_id, "✅ Тестовое уведомление от Трекера сфер жизни!")
     return {"message": "Test notification sent"}
 
 
 # ============ NOTIFICATION HELPERS ============
 
 async def send_telegram_message(chat_id: str, text: str):
-    """Send message via Telegram Bot API"""
     if not TELEGRAM_TOKEN:
         logger.warning("Telegram token not configured")
         return False
@@ -588,38 +711,70 @@ async def send_telegram_message(chat_id: str, text: str):
         logger.error(f"Failed to send Telegram message: {e}")
         return False
 
-async def send_daily_notifications():
-    """Check for red indicators and send notifications"""
-    logger.info("Running daily notification check...")
+async def check_and_send_notifications():
+    """Check for indicators matching user's notification settings and send notifications"""
+    logger.info("Running notification check...")
     
-    # Get all users with Telegram connected
+    current_hour = datetime.now(timezone.utc).hour
+    current_time = f"{current_hour:02d}:00"
+    
     users = await db.users.find({"telegram_chat_id": {"$ne": None}}, {"_id": 0}).to_list(1000)
     
     for user in users:
+        settings = user.get("notification_settings", {"enabled": True, "times": ["09:00"], "statuses": ["red"]})
+        
+        if not settings.get("enabled", True):
+            continue
+            
+        # Check if current time matches any notification time
+        notify_times = settings.get("times", ["09:00"])
+        if current_time not in notify_times:
+            continue
+        
+        # Get statuses to notify about
+        notify_statuses = settings.get("statuses", ["red"])
+        
         # Get user's indicators
         indicators = await db.indicators.find({"user_id": user["id"]}, {"_id": 0}).to_list(1000)
         
-        # Calculate stats and find red ones
-        red_indicators = []
+        # Calculate stats and find matching indicators
+        matching_indicators = {}
         for ind in indicators:
             stats = calculate_indicator_stats(ind)
-            if stats["status"] == "red":
-                red_indicators.append(stats)
+            if stats["status"] in notify_statuses:
+                if stats["status"] not in matching_indicators:
+                    matching_indicators[stats["status"]] = []
+                matching_indicators[stats["status"]].append(stats)
         
-        if red_indicators:
+        if matching_indicators:
             # Get sphere names for context
-            sphere_ids = list(set(ind["sphere_id"] for ind in red_indicators))
-            spheres = await db.spheres.find({"id": {"$in": sphere_ids}}, {"_id": 0}).to_list(100)
+            all_sphere_ids = set()
+            for status_inds in matching_indicators.values():
+                for ind in status_inds:
+                    all_sphere_ids.add(ind["sphere_id"])
+            
+            spheres = await db.spheres.find({"id": {"$in": list(all_sphere_ids)}}, {"_id": 0}).to_list(100)
             sphere_map = {s["id"]: s["name"] for s in spheres}
             
             # Build message
-            message = "🔴 <b>Красные показатели в трекере</b>\n\n"
-            message += "Сделай рефлексию, прими меры!\n\n"
+            status_emoji = {"red": "🔴", "yellow": "🟡", "blue": "🔵"}
+            status_names = {"red": "Критично", "yellow": "Внимание", "blue": "Выше нормы"}
             
-            for ind in red_indicators:
-                sphere_name = sphere_map.get(ind["sphere_id"], "")
-                message += f"• <b>{ind['name']}</b> ({sphere_name})\n"
-                message += f"  {ind['progress_text']}\n\n"
+            message = "<b>📊 Уведомление от Трекера</b>\n\n"
+            
+            for status, inds in matching_indicators.items():
+                emoji = status_emoji.get(status, "⚪")
+                name = status_names.get(status, status)
+                message += f"{emoji} <b>{name}</b> ({len(inds)}):\n"
+                for ind in inds[:5]:  # Limit to 5 per status
+                    sphere_name = sphere_map.get(ind["sphere_id"], "")
+                    message += f"  • {ind['name']} ({sphere_name})\n"
+                    message += f"    {ind['progress_text']}\n"
+                if len(inds) > 5:
+                    message += f"  ... и ещё {len(inds) - 5}\n"
+                message += "\n"
+            
+            message += "Сделай рефлексию, прими меры! 💪"
             
             await send_telegram_message(user["telegram_chat_id"], message)
             logger.info(f"Sent notification to user {user['id']}")
@@ -628,8 +783,7 @@ async def send_daily_notifications():
 # ============ STATS ROUTE ============
 
 @api_router.get("/stats")
-async def get_stats(user: dict = Depends(get_current_user)):
-    """Get overall statistics"""
+async def get_stats(user: dict = Depends(get_current_user), period: str = "day"):
     indicators = await db.indicators.find({"user_id": user["id"]}, {"_id": 0}).to_list(1000)
     
     stats_list = [calculate_indicator_stats(ind) for ind in indicators]
@@ -640,8 +794,29 @@ async def get_stats(user: dict = Depends(get_current_user)):
     red = sum(1 for s in stats_list if s["status"] == "red")
     blue = sum(1 for s in stats_list if s["status"] == "blue")
     
-    # Calculate average progress
     avg_progress = sum(s["progress_ratio"] for s in stats_list) / total if total > 0 else 0
+    
+    # Calculate period info based on selected period
+    now = datetime.now(timezone.utc)
+    if period == "week":
+        period_passed = now.weekday() + 1
+        period_total = 7
+    elif period == "month":
+        period_passed = now.day
+        period_total = calendar.monthrange(now.year, now.month)[1]
+    elif period == "quarter":
+        quarter = (now.month - 1) // 3
+        quarter_start_month = quarter * 3 + 1
+        start_of_quarter = datetime(now.year, quarter_start_month, 1, tzinfo=timezone.utc)
+        if quarter == 3:
+            end_of_quarter = datetime(now.year + 1, 1, 1, tzinfo=timezone.utc)
+        else:
+            end_of_quarter = datetime(now.year, quarter_start_month + 3, 1, tzinfo=timezone.utc)
+        period_passed = (now - start_of_quarter).days + 1
+        period_total = (end_of_quarter - start_of_quarter).days
+    else:  # day (year view)
+        period_passed = get_days_passed()
+        period_total = get_days_in_year()
     
     return {
         "total": total,
@@ -650,15 +825,16 @@ async def get_stats(user: dict = Depends(get_current_user)):
         "red": red,
         "blue": blue,
         "average_progress": round(avg_progress, 2),
-        "days_passed": get_days_passed(),
-        "days_in_year": get_days_in_year()
+        "period_passed": period_passed,
+        "period_total": period_total,
+        "period": period
     }
 
 
 # Root endpoint
 @api_router.get("/")
 async def root():
-    return {"message": "Life Sphere Tracker API", "status": "ok"}
+    return {"message": "Трекер сфер жизни API", "status": "ok"}
 
 # Include router and configure CORS
 app.include_router(api_router)
