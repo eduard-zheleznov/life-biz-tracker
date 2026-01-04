@@ -395,6 +395,45 @@ export default function BusinessDashboard() {
           </div>
           
           <div className="flex items-center gap-1">
+            {/* Instructions button */}
+            <Dialog open={instructionsOpen} onOpenChange={(open) => {
+              setInstructionsOpen(open);
+              if (open && !user?.seen_instructions_business) {
+                markBusinessInstructionsSeen();
+              }
+            }}>
+              <DialogTrigger asChild>
+                <button
+                  className={`rounded-full h-9 w-9 flex items-center justify-center transition-all ${
+                    !user?.seen_instructions_business ? "animate-pulse-soft" : ""
+                  }`}
+                  data-testid="business-instructions-btn"
+                >
+                  <HelpCircle className={`w-5 h-5 ${!user?.seen_instructions_business ? "text-blue-500" : "text-muted-foreground"}`} />
+                </button>
+              </DialogTrigger>
+              <DialogContent className="max-w-sm">
+                <DialogHeader>
+                  <DialogTitle className="text-center">Инструкция</DialogTitle>
+                </DialogHeader>
+                <div className="space-y-4">
+                  <p className="text-sm text-muted-foreground text-center">
+                    Трекер бизнеса поможет вам отслеживать важные<br />бизнес-показатели. Посмотрите видео.
+                  </p>
+                  <div className="aspect-video bg-slate-100 rounded-lg flex items-center justify-center">
+                    <span className="text-muted-foreground text-sm">Видео инструкция для бизнеса</span>
+                  </div>
+                  <div className="text-xs text-muted-foreground space-y-2">
+                    <p>• Создавайте бизнесы и сферы (Маркетинг, Продажи и др.)</p>
+                    <p>• Добавляйте показатели с целями или референсными значениями</p>
+                    <p>• Используйте формулы для автоматического расчёта (CPL, конверсия)</p>
+                    <p>• Приглашайте участников команды с разными правами</p>
+                    <p>• Система "светофор" покажет статус каждого показателя</p>
+                  </div>
+                </div>
+              </DialogContent>
+            </Dialog>
+
             {/* History */}
             <Button
               variant="ghost"
