@@ -164,9 +164,26 @@ export default function LoginPage() {
     try {
       const res = await axios.get(`${API}/auth/password-hint/${resetData.username}`);
       setResetData({ ...resetData, hint: res.data.hint || "Подсказка не задана" });
-      setHintLoaded(true);
+      setResetStep(2); // Move to verify old password step
     } catch (error) {
       toast.error("Пользователь не найден");
+    }
+  };
+
+  const verifyOldPassword = async () => {
+    if (!resetData.oldPassword) {
+      toast.error("Введите текущий пароль");
+      return;
+    }
+    try {
+      // Try to login with old password to verify
+      await axios.post(`${API}/auth/login`, {
+        username: resetData.username,
+        password: resetData.oldPassword
+      });
+      setResetStep(3); // Move to set new password step
+    } catch (error) {
+      toast.error("Неверный пароль");
     }
   };
 
@@ -179,19 +196,29 @@ export default function LoginPage() {
       toast.error("Пароль должен быть не менее 4 символов");
       return;
     }
+    if (resetData.newPassword !== resetData.confirmNewPassword) {
+      toast.error("Пароли не совпадают");
+      return;
+    }
     try {
       await axios.post(`${API}/auth/reset-password`, {
         username: resetData.username,
         new_password: resetData.newPassword,
-        password_hint: resetData.newPasswordHint
+        password_hint: resetData.newPasswordHint || resetData.hint
       });
       toast.success("Пароль изменён!");
       setShowResetDialog(false);
-      setResetData({ username: "", hint: "", newPassword: "", newPasswordHint: "" });
-      setHintLoaded(false);
+      setResetData({ username: "", hint: "", oldPassword: "", newPassword: "", confirmNewPassword: "", newPasswordHint: "" });
+      setResetStep(1);
     } catch (error) {
       toast.error(error.response?.data?.detail || "Ошибка");
     }
+  };
+
+  const closeResetDialog = () => {
+    setShowResetDialog(false);
+    setResetData({ username: "", hint: "", oldPassword: "", newPassword: "", confirmNewPassword: "", newPasswordHint: "" });
+    setResetStep(1);
   };
 
   return (
