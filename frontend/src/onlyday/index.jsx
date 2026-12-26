@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef, useCallback } from "react";
 import { createRoot } from "react-dom/client";
-import { Check, ChevronDown, ChevronUp, CircleCheck, Clock3, Dumbbell, Folder, History, LifeBuoy, ListChecks, LogOut, Pause, Pencil, Plus, Settings } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, CircleCheck, Clock3, Dumbbell, Folder, ChartColumn, LifeBuoy, ListChecks, LogOut, Pause, Pencil, Plus, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { registerServiceWorker } from "@/lib/pwa";
 import "@/index.css";
 import "./onlyday.css";
+import Analytics from "./Analytics";
 
 const weekdays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 const modes = { late: "Начало учёта после ЗВС", waiting: "Ожидает ЗВС", rest: "Пауза", manual: "ЗВС проведена", auto: "Автоматическая ЗВС", missed: "ЗВС пропущена" };
@@ -107,7 +108,9 @@ function Day({ data, run, open, setTab }) {
           <span className={day.mode === "missed" ? "text-rose-700" : "text-slate-600"}>{modes[day.mode]}</span>
           <strong className="tabular-nums">{done} из {total}</strong>
         </div>
+        {total > 0 && done === total && <p className="text-emerald-700 text-sm font-medium">Все решения выполнены</p>}
         <progress className={total && done === total ? "complete" : ""} value={done} max={Math.max(1, total)} aria-label="Выполнено" />
+        {previous && <p className="muted">Отметки за вчера доступны до подтверждения ЗВС, максимум до {clock(data.settings.end)}.</p>}
         {data.waiting && <Button className="w-full" disabled={!data.can_confirm}
           onClick={() => open("zvs")}>
           <Clock3 />{data.can_confirm ? "Провести ЗВС" : "ЗВС · " + hours}
@@ -137,51 +140,111 @@ function Day({ data, run, open, setTab }) {
   </>;
 }
 
-function Zvs({ data, run }) {
-  const yesterday = data.current.date < data.today;
-  const [step, setStep] = useState(yesterday ? 1 : 2);
-  const [chosen, setChosen] = useState(data.planned);
-  const [extra, setExtra] = useState(false);
-  const [paused, setPaused] = useState(null);
-  const items = data.catalog.filter(i => !i.archived);
-  const remaining = data.current.items.filter(i => i.status !== "done").length;
-  const toggle = id => setChosen(chosen.includes(id) ? chosen.filter(x => x !== id) : [...chosen, id]);
-  if (paused) return <PauseForm data={data} ids={paused} run={async (action, fields) => {
-    if (await run(action, fields, false)) {
-      setChosen(chosen.filter(id => !paused.includes(id)));
-      setPaused(null);
-    }
-  }} />;
-  return <>
-    <DialogTitle>{step === 1 ? "Завершить вчерашний день" : "Решения на сегодня"}</DialogTitle>
-    {step === 1 ? <>
-      {data.current.items.map(i => <button key={i.id} className="pick" disabled={i.status === "refused"}
-        onClick={() => run("mark", { day: data.current.date, target: i.id, done: i.status !== "done" }, false)}>
-        <span className={"check " + i.status}>{i.status === "done" && <Check size={16} />}</span>
-        <span className="decision-title">{i.name}</span>
-      </button>)}
-      <p className="muted">{remaining ? "Не выполнено: " + remaining + ". При подтверждении учитывается один круг за каждый пропуск." : "Все решения закрыты."}</p>
-      <Button onClick={() => setStep(2)}>Далее</Button>
-    </> : <>
-      <p className="muted">Отметьте решения, которые берёте на день. Остальные запланированные будут на паузе сегодня.</p>
-      {items.filter(i => extra || data.planned.includes(i.id) || chosen.includes(i.id)).map(i =>
-        <div key={i.id} className="flex gap-1 items-center">
-          <button className="pick flex-1" aria-pressed={chosen.includes(i.id)} onClick={() => toggle(i.id)}>
-            <span className={"check " + (chosen.includes(i.id) ? "done" : "")}>{chosen.includes(i.id) && <Check size={16} />}</span>
-            <span className="min-w-0"><span className="decision-title">{i.name}</span><Details data={data} item={i} /></span>
-          </button>
-          <Button variant="ghost" size="icon" aria-label="Пауза" onClick={() => setPaused([i.id])}><Pause /></Button>
-        </div>)}
-      {data.planned.length > 0 && <Button variant="outline" onClick={() => setPaused(data.planned)}>Пауза для всех</Button>}
-      <Button variant="outline" onClick={() => setExtra(!extra)}>{extra ? "Только запланированные" : "Показать весь каталог"}</Button>
-      <Button onClick={() => run("confirm", { day: data.today, ids: items.filter(i => chosen.includes(i.id)).map(i => i.id) })}>
-        {chosen.length ? "Подтвердить ЗВС · " + chosen.length : "Подтвердить день на паузе"}
-      </Button>
-      {yesterday && <Button variant="ghost" onClick={() => setStep(1)}>Назад</Button>}
-    </>}
-  </>;
+function ClosingSummary({ data }) {
+  const day = data.closing_preview;
+  const done = day.items.filter(i => i.status === "done").length;
+  const missed = day.items.length - done;
+  let reason = "Все решения выполнены, включая гантелю.";
+  if (day.mode === "missed") reason = "ЗВС была пропущена.";
+  else if (missed) reason = "Не выполнено решений: " + missed + ".";
+  else if (day.mode === "late") reason = "Учёт начался после окончания ЗВС.";
+  else if (!day.items.length) reason = "День без взятых решений.";
+  else if (!day.earned) reason = "Все решения выполнены, но среди них не было гантели.";
+  return <div className="closing-summary space-y-2">
+    <div className="flex items-center justify-between gap-2">
+      <strong className="text-2xl">{done} из {day.items.length}</strong>
+      <span className="text-sm">{day.reset ? "Серия обнулится" : day.earned ? "+1 день твёрдости" : "Без прибавки"}</span>
+    </div>
+    <p className="muted">{reason}</p>
+    <p className="text-sm font-medium">
+      {day.reset ? "После подтверждения дни и круги обнулятся." :
+        day.additional_spend ? "Спишется кругов: " + day.additional_spend :
+        day.earned_circle ? "Начислится 1 круг" : "Без новых списаний"}
+      {day.spent > day.additional_spend && " · Уже списано: " + (day.spent - day.additional_spend)}
+    </p>
+    <p className="muted">После подтверждения · {day.days} дн. · {day.circles} кругов</p>
+  </div>;
 }
 
+function Zvs({ data, run, busy }) {
+  const yesterday = !!data.closing_preview;
+  const [step, setStep] = useState(yesterday ? 1 : 2);
+  const [chosen, setChosen] = useState(data.planned);
+  const [selection, setSelection] = useState(null);
+  const [paused, setPaused] = useState(null);
+  const items = data.catalog.filter(i => !i.archived);
+  const today = items.filter(i => chosen.includes(i.id));
+  const onPause = items.filter(i => !chosen.includes(i.id) && (i.until >= data.today || data.planned.includes(i.id)));
+  const later = items.filter(i => !chosen.includes(i.id) && !onPause.includes(i));
+  const groups = [["Сегодня", today], ["На паузе", onPause], ["Не сегодня", later]];
+  const toggle = (ids, id) => ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id];
+  const move = next => {
+    setStep(next);
+    setSelection(null);
+  };
+  if (paused) return <PauseForm data={data} ids={paused} cancel={() => setPaused(null)}
+    run={async (action, fields) => {
+      if (await run(action, fields, false)) {
+        setChosen(chosen.filter(id => !paused.includes(id)));
+        setPaused(null);
+        setSelection(null);
+      }
+    }} />;
+  if (step === 1) return <>
+    <DialogTitle>Завершение дня · {formatDate(data.current.date)}</DialogTitle>
+    <ClosingSummary data={data} />
+    {data.current.items.map(i => <button key={i.id} className="pick" disabled={busy || i.status === "refused"}
+      onClick={() => run("mark", { day: data.current.date, target: i.id, done: i.status !== "done" }, false)}>
+      <span className={"check " + i.status}>{i.status === "done" && <Check size={16} />}</span>
+      <span className="min-w-0"><span className="decision-title">{i.name}</span><Details data={data} item={i} /></span>
+    </button>)}
+    <Button className="zvs-action" disabled={busy} onClick={() => move(2)}>Далее</Button>
+  </>;
+  if (step === 3) return <>
+    <DialogTitle>Начать новый день?</DialogTitle>
+    <p>На сегодня взято решений: <strong>{today.length}</strong>. {today.length ?
+      "После подтверждения их можно будет снять только через отказ. Добавлять новые можно в течение дня." :
+      "Сегодня будет день на паузе."}</p>
+    {yesterday && <ClosingSummary data={data} />}
+    <Button disabled={busy} onClick={() => run("confirm", { day: data.today, ids: today.map(i => i.id) })}>Начать новый день</Button>
+    <Button variant="outline" disabled={busy} onClick={() => move(2)}>Вернуться к ЗВС</Button>
+  </>;
+  return <>
+    <DialogTitle>Зарядка Временем Силы</DialogTitle>
+    <div className="zvs-totals">
+      {groups.map(([name, list]) => <div key={name}><strong>{list.length}</strong><span>{name}</span></div>)}
+    </div>
+    <div className="flex flex-wrap gap-2">
+      <Button variant="outline" size="sm" onClick={() => setSelection(selection ? null : [])}>
+        {selection ? "Отменить выбор" : "Выбрать несколько"}
+      </Button>
+      {selection && <Button variant="ghost" size="sm" onClick={() => setSelection(items.map(i => i.id))}>Выбрать все</Button>}
+      {!selection && data.planned.length > 0 && <Button variant="ghost" size="sm" onClick={() => setPaused(data.planned)}>Пауза для всех</Button>}
+    </div>
+    {groups.map(([name, list]) => <section key={name} className="space-y-2">
+      <h3>{name} · {list.length}</h3>
+      {list.map(i => {
+        const selected = (selection || chosen).includes(i.id);
+        return <div key={i.id} className="flex gap-1 items-center">
+          <button className="pick flex-1" aria-pressed={selected}
+            onClick={() => selection ? setSelection(toggle(selection, i.id)) : setChosen(toggle(chosen, i.id))}>
+            <span className={"check " + (selected ? "done" : "")}>{selected && <Check size={16} />}</span>
+            <span className="min-w-0"><span className="decision-title">{i.name}</span><Details data={data} item={i} />
+              {name === "На паузе" && !i.until && <span className="muted">До завтра</span>}
+            </span>
+          </button>
+          {!selection && <Button variant="ghost" size="icon" aria-label={"Пауза · " + i.name} onClick={() => setPaused([i.id])}><Pause /></Button>}
+        </div>;
+      })}
+    </section>)}
+    <div className="zvs-action flex gap-2">
+      {selection ? <Button className="flex-1" disabled={!selection.length} onClick={() => setPaused(selection)}>На паузу · {selection.length}</Button> : <>
+        {yesterday && <Button variant="outline" onClick={() => move(1)}>Назад</Button>}
+        <Button className="flex-1" onClick={() => move(3)}>Начать новый день</Button>
+      </>}
+    </div>
+  </>;
+}
 
 function TrackerLink({ data, value, onChange }) {
   return <label>Связь с Pro Трекингом
@@ -299,7 +362,7 @@ function Edit({ item, data, run }) {
   </form>;
 }
 
-function PauseForm({ data, ids, run }) {
+function PauseForm({ data, ids, run, cancel }) {
   const [until, setUntil] = useState(data.today);
   const sunday = 7 - (new Date(data.today + "T12:00:00Z").getUTCDay() || 7);
   return <>
@@ -312,6 +375,7 @@ function PauseForm({ data, ids, run }) {
     </div>
     <label>Последний день паузы<Input type="date" min={data.today} value={until} onChange={e => setUntil(e.target.value)} /></label>
     {until && <p className="muted">Вернётся в расписание с {formatDate(shiftDate(until, 1))}. Уже взятые решения остаются на день.</p>}
+    {cancel && <Button variant="outline" onClick={cancel}>Вернуться к выбору</Button>}
     <Button disabled={!until || until < data.today} onClick={() => run("pause", { ids, until })}>Поставить на паузу</Button>
   </>;
 }
@@ -423,27 +487,6 @@ function Stats({ item, data, run }) {
     <Button variant="outline" onClick={() => run("archive", { ids: [item.id] })}>
       {item.archived ? "Вернуть в каталог" : "В архив"}
     </Button>
-  </>;
-}
-
-function Archive({ data, open }) {
-  return <>
-    <section className="panel space-y-2">
-      <h2>История</h2>
-      <p className="muted">Дни твёрдости и круги после завершения дня</p>
-      {data.history.map(day => <details key={day.date}>
-        <summary>{formatDate(day.date)} · {day.items.filter(i => i.status === "done").length} из {day.items.length}
-          <span className="block muted">{modes[day.mode]} · {day.days} дн. · {day.circles} кругов</span>
-        </summary>
-        {day.items.map(i => <p className="text-sm py-1 whitespace-pre-wrap" key={i.id}>{outcomes[i.status]} · {i.name}</p>)}
-        <p className="muted">{day.reset ? "Серия обнулена" : day.earned ? "День твёрдости +1" : "Без прибавки"} · Списано: {day.spent}</p>
-      </details>)}
-      {!data.history.length && <p>Пока нет завершённых дней</p>}
-    </section>
-    {data.catalog.some(i => i.archived) && <section className="panel space-y-2">
-      <h2>Архив решений</h2>
-      {data.catalog.filter(i => i.archived).map(i => <button key={i.id} className="pick whitespace-pre-wrap" onClick={() => open("stats", i)}>{i.name}</button>)}
-    </section>}
   </>;
 }
 
@@ -564,9 +607,9 @@ function Onlyday() {
   };
   if (!data && !localStorage.getItem(tokenKey)) return <Login login={login} error={error} busy={busy} />;
   if (!data) return <main className="login"><div>{error || "Загрузка…"}{error && <Button onClick={refresh}>Повторить</Button>}</div></main>;
-  const props = { data, run, open, setTab };
+  const props = { data, run, open, setTab, busy };
   const tier = tiers.find(([threshold]) => data.days >= threshold)?.[1];
-  const tabs = [["day", "Сегодня", CircleCheck], ["catalog", "Каталог", ListChecks], ["history", "История", History], ["settings", "Настройки", Settings]];
+  const tabs = [["day", "Сегодня", CircleCheck], ["catalog", "Каталог", ListChecks], ["history", "Аналитика", ChartColumn], ["settings", "Настройки", Settings]];
   const message = error && <p role="alert">{error} <button className="underline" onClick={refresh}>Обновить</button></p>;
   return <main className="shell">
     <header>
@@ -576,7 +619,7 @@ function Onlyday() {
       </div>
       <a href="https://tracker.biz-vip.pro" className="text-blue-700 text-xs">Pro Трекинг ↗</a>
     </header>
-    <section className="panel summary space-y-3">
+    {tab !== "history" && <section className="panel summary space-y-3">
       <div className="flex items-center gap-2 justify-between">
         <div><strong className="text-3xl tabular-nums">{data.days}</strong><p className="muted">Дней твёрдости</p></div>
         <div className="text-right"><strong className="text-3xl inline-flex gap-2 items-center"><LifeBuoy size={23} className="text-blue-600" />{data.circles}</strong>
@@ -588,19 +631,19 @@ function Onlyday() {
       <div className="circle-progress" aria-hidden="true">
         {Array.from({ length: 10 }, (_, i) => <span key={i} className={i < data.days % 10 ? "filled" : ""} />)}
       </div>
-    </section>
+    </section>}
     {!navigator.onLine && <p role="alert">Нет сети. Отметки сохраняются только после ответа сервера.</p>}
     {!dialog && message}
     {tab === "day" && <Day {...props} />}
     {tab === "catalog" && <Catalog {...props} />}
-    {tab === "history" && <Archive {...props} />}
+    {tab === "history" && <Analytics {...props} modes={modes} outcomes={outcomes} />}
     {tab === "settings" && <Preferences {...props} logout={() => {
       localStorage.removeItem(tokenKey); setData(null); setTab("day");
     }} />}
     <nav>{tabs.map(([key, title, Icon]) => <button key={key} aria-current={key === tab ? "page" : undefined}
       onClick={() => { setTab(key); setError(""); }}><Icon size={20} />{title}</button>)}</nav>
     <Dialog open={!!dialog} onOpenChange={v => { if (!v) close(); }}>
-      <DialogContent className={dialog?.type === "edit" ? "sheet edit-sheet" : "sheet"} aria-describedby={undefined}>
+      <DialogContent className={dialog?.type === "edit" ? "sheet edit-sheet" : dialog?.type === "zvs" ? "sheet zvs-sheet" : "sheet"} aria-describedby={undefined}>
         {message}
         {dialog?.type === "edit" && <Edit {...props} item={dialog.item} />}
         {dialog?.type === "pause" && <PauseForm {...props} ids={dialog.item} />}
