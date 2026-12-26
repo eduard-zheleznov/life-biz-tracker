@@ -144,10 +144,8 @@ export default function BusinessDashboard() {
   }, [loadBusinesses]);
 
   useEffect(() => {
-    if (businessId) {
-      fetchData();
-    }
-  }, [businessId, fetchData]);
+    fetchData();
+  }, [fetchData]);
 
   const handleQuickAdd = async (indicatorId, value) => {
     try {
@@ -221,6 +219,7 @@ export default function BusinessDashboard() {
       switchBusiness(res.data.id);
       setNewBusinessName("");
       setShowNewBusinessDialog(false);
+      updateUser({ workspaces: [...new Set([...(user.workspaces || ["life"]), "business"])] });
       toast.success("Бизнес создан");
     } catch (error) {
       toast.error("Ошибка создания бизнеса");
@@ -485,6 +484,7 @@ export default function BusinessDashboard() {
                   navigate("/");
                 }}
                 title="Сферы жизни"
+                aria-label="Сферы жизни"
               >
                 <ArrowLeftRight className="w-4 h-4" />
               </Button>
@@ -513,7 +513,16 @@ export default function BusinessDashboard() {
       {/* Stats Summary */}
       {stats && (
         <div className="max-w-4xl mx-auto px-3 py-3">
-          <div className="grid grid-cols-4 gap-1.5">
+          {stats.pending > 0 && (
+            <button
+              className="mb-2 w-full rounded-lg bg-slate-100 py-2 text-sm text-slate-700 hover:bg-slate-200"
+              aria-pressed={statusFilter === "pending"}
+              onClick={() => setStatusFilter(statusFilter === "pending" ? null : "pending")}
+            >
+              Ожидают старта · {stats.pending}
+            </button>
+          )}
+          <div className={stats.total === 0 && stats.pending ? "hidden" : "grid grid-cols-4 gap-1.5"}>
             {[
               { status: "green", label: "Норма", color: "emerald" },
               { status: "yellow", label: "Внимание", color: "amber" },
@@ -583,7 +592,14 @@ export default function BusinessDashboard() {
 
                 <CollapsibleContent>
                   <CardContent className="pt-0 pb-2 px-2 space-y-1.5">
-                    {sphereIndicators.map((indicator) => (
+                    {sphereIndicators.map((indicator) => indicator.status === "pending" ? (
+                      <div key={indicator.id} className="rounded-lg bg-slate-100 px-3 py-2.5">
+                        <p className="text-sm font-medium break-words">{indicator.name}</p>
+                        <p className="mt-1 text-xs text-slate-600">
+                          {indicator.progress_text} · Цель {formatNumber(indicator.yearly_goal)} {indicator.unit}
+                        </p>
+                      </div>
+                    ) : (
                       <div
                         key={indicator.id}
                         className={`p-2 rounded-lg space-y-1.5 ${

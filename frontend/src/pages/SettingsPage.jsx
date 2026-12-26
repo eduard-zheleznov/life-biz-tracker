@@ -1,3 +1,4 @@
+import GoalStart from "../components/GoalStart";
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
@@ -190,6 +191,7 @@ function SortableLifeIndicatorItem({ indicator, onDelete, onUpdate, allIndicator
         <span className="text-sm font-medium truncate block">{indicator.name}</span>
         <span className="text-xs text-muted-foreground">
           Цель: {indicator.yearly_goal} {indicator.unit}
+          {indicator.start_date && <> · с {indicator.start_date.split("-").reverse().join(".")}</>}
         </span>
       </div>
       
@@ -254,6 +256,7 @@ export default function SettingsPage() {
     yearly_goal: 100,
     goal_period: "year",
     goal_period_days: null,
+    start_date: null,
     quick_steps: "0.1 0.5 1 5 10",
   });
   const [telegramChatId, setTelegramChatId] = useState("");
@@ -462,6 +465,7 @@ export default function SettingsPage() {
         yearly_goal: newIndicator.yearly_goal,
         goal_period: newIndicator.goal_period,
         goal_period_days: newIndicator.goal_period === "custom" ? newIndicator.goal_period_days : null,
+        start_date: newIndicator.start_date,
         quick_steps: quickStepsArray,
         order: indicators.filter((i) => i.sphere_id === newIndicator.sphere_id).length,
       });
@@ -475,6 +479,7 @@ export default function SettingsPage() {
         yearly_goal: 100,
         goal_period: "year",
         goal_period_days: null,
+        start_date: null,
         quick_steps: "0.1 0.5 1 5 10",
       });
       toast.success("Показатель создан");
@@ -576,7 +581,7 @@ export default function SettingsPage() {
               Уведомления в Telegram
             </CardTitle>
             <CardDescription className="text-xs">
-              Получайте уведомления о показателях
+              Время уведомлений указано по UTC.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -833,11 +838,11 @@ export default function SettingsPage() {
                   </div>
                   <div className="space-y-1">
                     <Label className="text-xs">Примечание</Label>
-                    <Input
-                      placeholder="Например напоминание себе о том, как считать показатель."
+                    <Textarea
+                      placeholder="Например, как считать показатель."
                       value={newIndicator.note}
                       onChange={(e) => setNewIndicator({ ...newIndicator, note: e.target.value })}
-                      className="h-9"
+                      className="min-h-[100px]"
                       style={{ fontSize: '16px' }}
                     />
                   </div>
@@ -909,6 +914,10 @@ export default function SettingsPage() {
                       />
                     )}
                   </div>
+                  <GoalStart
+                    value={newIndicator.start_date}
+                    onChange={(start_date) => setNewIndicator({ ...newIndicator, start_date })}
+                  />
                   <div className="space-y-1">
                     <Label className="text-xs">Варианты для быстрого ввода чисел (через пробел)</Label>
                     <Input
@@ -1001,6 +1010,7 @@ function EditLifeIndicatorForm({ indicator, onSave }) {
     yearly_goal: indicator.yearly_goal,
     goal_period: indicator.goal_period || "year",
     goal_period_days: indicator.goal_period_days,
+    start_date: indicator.start_date,
     quick_steps: indicator.quick_steps.join(" "),
   });
 
@@ -1025,6 +1035,7 @@ function EditLifeIndicatorForm({ indicator, onSave }) {
       yearly_goal: formData.yearly_goal,
       goal_period: formData.goal_period,
       goal_period_days: formData.goal_period === "custom" ? formData.goal_period_days : null,
+      start_date: formData.start_date,
       quick_steps: quickStepsArray,
     });
   };
@@ -1043,10 +1054,10 @@ function EditLifeIndicatorForm({ indicator, onSave }) {
         </div>
         <div className="space-y-1">
           <Label className="text-xs">Примечание</Label>
-          <Input
+          <Textarea placeholder="Например, как считать показатель."
             value={formData.note}
             onChange={(e) => setFormData({ ...formData, note: e.target.value })}
-            className="h-9"
+            className="min-h-[100px]"
             style={{ fontSize: '16px' }}
           />
         </div>
@@ -1124,6 +1135,10 @@ function EditLifeIndicatorForm({ indicator, onSave }) {
             />
           )}
         </div>
+        <GoalStart
+          value={formData.start_date}
+          onChange={(start_date) => setFormData({ ...formData, start_date })}
+        />
         <div className="space-y-1">
           <Label className="text-xs">Варианты для быстрого ввода чисел</Label>
           <Input

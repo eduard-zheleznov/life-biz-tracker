@@ -354,6 +354,7 @@ export default function DashboardPage() {
     const sphereIndicators = indicators.filter((i) => i.sphere_id === sphereId);
     if (sphereIndicators.length === 0) return "green";
     
+    if (sphereIndicators.every((i) => i.status === "pending")) return "pending";
     const hasRed = sphereIndicators.some((i) => i.status === "red");
     const hasYellow = sphereIndicators.some((i) => i.status === "yellow");
     const allBlue = sphereIndicators.every((i) => i.status === "blue");
@@ -438,12 +439,15 @@ export default function DashboardPage() {
       <header className="sticky top-0 z-40 bg-background/80 backdrop-blur-lg border-b border-border/50">
         <div className="max-w-4xl mx-auto px-3 py-2.5 flex items-center justify-between">
           <div>
-            <h1 className="text-base font-bold">Трекер сфер жизни</h1>
+            <h1 className="text-sm sm:text-base font-bold">
+              <span className="hidden sm:inline">Трекер сфер жизни</span>
+              <span className="sm:hidden">Жизнь</span>
+            </h1>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button className="text-xs text-muted-foreground flex items-center gap-1 hover:text-foreground transition-colors">
-                  <Calendar className="w-3 h-3" />
-                  {getPeriodLabel()} {stats?.period_passed} из {stats?.period_total}
+                <button className="text-xs text-muted-foreground flex items-center gap-1 hover:text-foreground transition-colors whitespace-nowrap">
+                  <Calendar className="hidden sm:block w-3 h-3" />
+                  {getPeriodLabel()} {stats?.period_passed}<span className="hidden sm:inline">из</span><span className="sm:hidden">/</span>{stats?.period_total}
                   <ChevronDown className="w-3 h-3" />
                 </button>
               </DropdownMenuTrigger>
@@ -512,17 +516,16 @@ export default function DashboardPage() {
             </Button>
 
             {/* Switch to Business tracker */}
-            {user?.workspaces?.includes("business") && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="rounded-full h-9 w-9"
-                onClick={goToBusiness}
-                title="Трекер бизнеса"
-              >
-                <Building2 className="w-4 h-4" />
-              </Button>
-            )}
+            <Button
+              variant="ghost"
+              className="h-9 px-2 text-xs gap-1 text-blue-700 hover:bg-blue-50"
+              onClick={goToBusiness}
+              title="Трекер бизнеса"
+              aria-label="Трекер бизнеса"
+            >
+              <Building2 className="w-4 h-4" />
+              <span className="hidden min-[380px]:inline">Бизнес</span>
+            </Button>
 
             <Button
               variant="ghost"
@@ -597,7 +600,16 @@ export default function DashboardPage() {
       {/* Stats Summary with Filter */}
       {stats && (
         <div className="max-w-4xl mx-auto px-3 py-3">
-          <div className="grid grid-cols-4 gap-1.5">
+          {stats.pending > 0 && (
+            <button
+              className="mb-2 w-full rounded-lg bg-slate-100 py-2 text-sm text-slate-700 hover:bg-slate-200"
+              onClick={() => handleStatusFilterClick("pending")}
+              aria-pressed={statusFilter === "pending"}
+            >
+              Ожидают старта · {stats.pending}
+            </button>
+          )}
+          <div className={stats.total === 0 && stats.pending ? "hidden" : "grid grid-cols-4 gap-1.5"}>
             <button
               onClick={() => handleStatusFilterClick("green")}
               className={`rounded-xl p-2 text-center transition-all ${
@@ -698,7 +710,14 @@ export default function DashboardPage() {
 
                 <CollapsibleContent>
                   <CardContent className="pt-0 px-2 pb-2 space-y-1.5">
-                    {sphereIndicators.map((indicator) => (
+                    {sphereIndicators.map((indicator) => indicator.status === "pending" ? (
+                      <div key={indicator.id} className="rounded-lg bg-slate-100 px-3 py-2.5">
+                        <p className="text-sm font-medium break-words">{indicator.name}</p>
+                        <p className="mt-1 text-xs text-slate-600">
+                          {indicator.progress_text} · Цель {formatNumber(indicator.yearly_goal)} {indicator.unit}
+                        </p>
+                      </div>
+                    ) : (
                       <div
                         key={indicator.id}
                         className="bg-slate-100 rounded-lg p-2"

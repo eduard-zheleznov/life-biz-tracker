@@ -1,3 +1,4 @@
+import GoalStart from "../components/GoalStart";
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
@@ -264,6 +265,7 @@ export default function BusinessSettings() {
     yearly_goal: 0,
     goal_period: "year",
     goal_period_days: null,
+    start_date: null,
     quick_steps: "1 5 10 50 100",
     input_type: "manual",
     formula: "",
@@ -438,6 +440,7 @@ export default function BusinessSettings() {
         yearly_goal: newIndicator.yearly_goal || 0,
         goal_period: newIndicator.goal_period,
         goal_period_days: newIndicator.goal_period === "custom" ? newIndicator.goal_period_days : null,
+        start_date: newIndicator.start_date,
         quick_steps: quickStepsArray.length > 0 ? quickStepsArray : [1, 5, 10],
         order: indicators.filter((i) => i.sphere_id === newIndicator.sphere_id).length,
         input_type: newIndicator.input_type,
@@ -458,6 +461,7 @@ export default function BusinessSettings() {
         yearly_goal: 0,
         goal_period: "year",
         goal_period_days: null,
+        start_date: null,
         quick_steps: "1 5 10 50 100",
         input_type: "manual",
         formula: "",
@@ -844,6 +848,10 @@ export default function BusinessSettings() {
                           />
                         )}
                       </div>
+                      <GoalStart
+                        value={newIndicator.start_date}
+                        onChange={(start_date) => setNewIndicator({ ...newIndicator, start_date })}
+                      />
 
                       <div className="space-y-1">
                         <Label className="text-xs">Быстрый ввод (через пробел)</Label>
@@ -906,10 +914,10 @@ export default function BusinessSettings() {
                   <div className="space-y-1">
                     <Label className="text-xs">Примечание</Label>
                     <Textarea
-                      placeholder="Например, вы можете написать примечание о том, как правильно считать этот показатель."
+                      placeholder="Например, как считать показатель."
                       value={newIndicator.note}
                       onChange={(e) => setNewIndicator({ ...newIndicator, note: e.target.value })}
-                      className="min-h-[80px]"
+                      className="min-h-[100px]"
                       style={{ fontSize: '16px' }}
                     />
                   </div>
@@ -978,6 +986,7 @@ function EditIndicatorForm({ indicator, allIndicators, onSave }) {
     yearly_goal: indicator.yearly_goal,
     goal_period: indicator.goal_period || "year",
     goal_period_days: indicator.goal_period_days,
+    start_date: indicator.start_date,
     quick_steps: indicator.quick_steps?.join(" ") || "1 5 10",
     input_type: indicator.input_type || "manual",
     formula: indicator.formula || "",
@@ -1018,6 +1027,7 @@ function EditIndicatorForm({ indicator, allIndicators, onSave }) {
       yearly_goal: formData.yearly_goal,
       goal_period: formData.goal_period,
       goal_period_days: formData.goal_period === "custom" ? formData.goal_period_days : null,
+      start_date: formData.start_date,
       quick_steps: quickStepsArray.length > 0 ? quickStepsArray : [1, 5, 10],
       input_type: formData.input_type,
       formula: formData.input_type === "formula" ? formData.formula : null,
@@ -1139,6 +1149,10 @@ function EditIndicatorForm({ indicator, allIndicators, onSave }) {
                 />
               )}
             </div>
+            <GoalStart
+              value={formData.start_date}
+              onChange={(start_date) => setFormData({ ...formData, start_date })}
+            />
 
             <div className="space-y-1">
               <Label className="text-xs">Быстрый ввод</Label>
@@ -1196,10 +1210,10 @@ function EditIndicatorForm({ indicator, allIndicators, onSave }) {
         <div className="space-y-1">
           <Label className="text-xs">Примечание</Label>
           <Textarea
-            placeholder="Например, вы можете написать примечание о том, как правильно считать этот показатель."
+            placeholder="Например, как считать показатель."
             value={formData.note}
             onChange={(e) => setFormData({ ...formData, note: e.target.value })}
-            className="min-h-[80px]"
+            className="min-h-[100px]"
             style={{ fontSize: '16px' }}
           />
         </div>

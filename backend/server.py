@@ -6,16 +6,17 @@ from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
 from pathlib import Path
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import List, Optional, Dict, Any, Literal
 import uuid
-from datetime import datetime, timezone, timedelta
+from datetime import date, datetime, timezone, timedelta
 import jwt
 import bcrypt
 import httpx
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from contextlib import asynccontextmanager
 import calendar
+from html import escape
 import re
 import json
 
@@ -43,6 +44,7 @@ security = HTTPBearer()
 # Configure logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 # Scheduler for notifications and auto-save
 scheduler = AsyncIOScheduler()
@@ -64,9 +66,7 @@ DEFAULT_LIFE_SPHERES = ["Здоровье", "Отношения", "Карьер�
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup - add notification jobs
-    scheduler.add_job(check_and_send_notifications, 'cron', hour=9, minute=0, id='notify_9')
-    scheduler.add_job(check_and_send_notifications, 'cron', hour=14, minute=0, id='notify_14')
-    scheduler.add_job(check_and_send_notifications, 'cron', hour=20, minute=0, id='notify_20')
+    scheduler.add_job(check_and_send_notifications, 'cron', minute=0, timezone="UTC", id="notify")
     # Auto-save history every 30 minutes
     scheduler.add_job(auto_save_history, 'interval', minutes=30, id='auto_save')
     scheduler.start()
@@ -165,14 +165,25 @@ class SphereResponse(BaseModel):
     business_id: Optional[str] = None
 
 # Indicator Models (with formula support)
-class IndicatorCreate(BaseModel):
+class GoalDates(BaseModel):
+    start_date: Optional[date] = None
+
+    @field_validator("start_date")
+    @classmethod
+    def validate_start(cls, value):
+        if value and value.year == 9999:
+            raise ValueError("Дата начала должна быть раньше 9999 года")
+        return value
+
+
+class IndicatorCreate(GoalDates):
     name: str
     sphere_id: str
     note: Optional[str] = ""
     unit: Optional[str] = "Штуки"
     yearly_goal: float = 0
     goal_period: str = "year"
-    goal_period_days: Optional[int] = None
+    goal_period_days: Optional[int] = Field(default=None, gt=0)
     quick_steps: List[float] = [0.1, 0.5, 1, 5, 10]
     order: int = 0
     # Formula support
@@ -186,13 +197,13 @@ class IndicatorCreate(BaseModel):
     reminder_enabled: bool = False
     reminder_hours: int = 24  # Hours without update to trigger reminder
 
-class IndicatorUpdate(BaseModel):
+class IndicatorUpdate(GoalDates):
     name: Optional[str] = None
     note: Optional[str] = None
     unit: Optional[str] = None
     yearly_goal: Optional[float] = None
     goal_period: Optional[str] = None
-    goal_period_days: Optional[int] = None
+    goal_period_days: Optional[int] = Field(default=None, gt=0)
     quick_steps: Optional[List[float]] = None
     accumulated_value: Optional[float] = None
     order: Optional[int] = None
@@ -213,6 +224,7 @@ class IndicatorResponse(BaseModel):
     yearly_goal: float
     goal_period: str = "year"
     goal_period_days: Optional[int] = None
+    start_date: Optional[date] = None
     quick_steps: List[float]
     accumulated_value: float
     order: int
@@ -294,44 +306,32 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(s
 
 # ============ PERIOD CALCULATION HELPERS ============
 
-def get_period_info(goal_period: str, goal_period_days: Optional[int] = None):
-    """Calculate days passed and total days for a given period"""
-    now = datetime.now(timezone.utc)
-    
-    if goal_period == "year":
-        start_of_year = datetime(now.year, 1, 1, tzinfo=timezone.utc)
-        days_passed = (now - start_of_year).days + 1
-        days_total = 366 if calendar.isleap(now.year) else 365
-    elif goal_period == "quarter":
-        quarter = (now.month - 1) // 3
-        quarter_start_month = quarter * 3 + 1
-        start_of_quarter = datetime(now.year, quarter_start_month, 1, tzinfo=timezone.utc)
-        if quarter == 3:
-            end_of_quarter = datetime(now.year + 1, 1, 1, tzinfo=timezone.utc)
-        else:
-            end_of_quarter = datetime(now.year, quarter_start_month + 3, 1, tzinfo=timezone.utc)
-        days_passed = (now - start_of_quarter).days + 1
-        days_total = (end_of_quarter - start_of_quarter).days
-    elif goal_period == "month":
-        start_of_month = datetime(now.year, now.month, 1, tzinfo=timezone.utc)
-        days_passed = now.day
-        days_total = calendar.monthrange(now.year, now.month)[1]
-    elif goal_period == "week":
-        days_passed = now.weekday() + 1
-        days_total = 7
-    elif goal_period == "custom" and goal_period_days:
-        start_of_year = datetime(now.year, 1, 1, tzinfo=timezone.utc)
-        days_from_year_start = (now - start_of_year).days + 1
-        days_passed = days_from_year_start % goal_period_days
-        if days_passed == 0:
-            days_passed = goal_period_days
-        days_total = goal_period_days
+def get_period_info(goal_period: str, goal_period_days: Optional[int] = None,
+                    start_date: Optional[str] = None, today: Optional[date] = None):
+    """Calendar goals end at the next boundary. Custom goals run from their start."""
+    today = today or datetime.now(timezone.utc).date()
+    start = date.fromisoformat(start_date) if start_date else None
+    if goal_period == "custom" and goal_period_days:
+        if start:
+            return max(0, min((today - start).days + 1, goal_period_days)), goal_period_days
+        elapsed = (today - date(today.year, 1, 1)).days
+        return elapsed % goal_period_days + 1, goal_period_days
+
+    anchor = start or today
+    if goal_period == "week":
+        first = anchor - timedelta(days=anchor.weekday())
+        end = first + timedelta(days=7)
+    elif goal_period in ("month", "quarter"):
+        months = 1 if goal_period == "month" else 3
+        month = (anchor.month - 1) // months * months + 1
+        first = date(anchor.year, month, 1)
+        end = date(anchor.year + 1, 1, 1) if month + months > 12 else date(anchor.year, month + months, 1)
     else:
-        start_of_year = datetime(now.year, 1, 1, tzinfo=timezone.utc)
-        days_passed = (now - start_of_year).days + 1
-        days_total = 366 if calendar.isleap(now.year) else 365
-    
-    return days_passed, days_total
+        first = date(anchor.year, 1, 1)
+        end = date(anchor.year + 1, 1, 1)
+    first = start or first
+    return max(0, (min(today, end - timedelta(days=1)) - first).days + 1), (end - first).days
+
 
 def get_display_period_info(period: str):
     """Get period number and total for display (e.g., Week 1 of 52)"""
@@ -414,7 +414,16 @@ def calculate_indicator_stats(indicator: dict) -> dict:
     reference_value = indicator.get("reference_value")
     reference_type = indicator.get("reference_type")
     
-    days_passed, days_total = get_period_info(goal_period, goal_period_days)
+    start_date = indicator.get("start_date")
+    days_passed, days_total = get_period_info(goal_period, goal_period_days, start_date)
+    if not days_passed:
+        return {
+            **indicator,
+            "status": "pending",
+            "progress_ratio": 0,
+            "progress_text": f"Старт {date.fromisoformat(start_date):%d.%m.%Y}",
+            "daily_rate": 0,
+        }
     
     # For reference-based indicators (business)
     if reference_value is not None and reference_type:
@@ -1043,6 +1052,7 @@ async def create_indicator(data: IndicatorCreate, user: dict = Depends(get_curre
         "yearly_goal": data.yearly_goal,
         "goal_period": data.goal_period,
         "goal_period_days": data.goal_period_days,
+        "start_date": data.start_date.isoformat() if data.start_date else None,
         "quick_steps": data.quick_steps,
         "accumulated_value": 0,
         "order": data.order,
@@ -1070,6 +1080,8 @@ async def create_indicator(data: IndicatorCreate, user: dict = Depends(get_curre
 @api_router.put("/indicators/{indicator_id}", response_model=IndicatorResponse)
 async def update_indicator(indicator_id: str, data: IndicatorUpdate, user: dict = Depends(get_current_user)):
     update_data = {k: v for k, v in data.model_dump().items() if v is not None}
+    if "start_date" in data.model_fields_set:
+        update_data["start_date"] = data.start_date.isoformat() if data.start_date else None
     if not update_data:
         raise HTTPException(status_code=400, detail="No data to update")
     
@@ -1103,6 +1115,9 @@ async def quick_add(indicator_id: str, data: QuickAddRequest, user: dict = Depen
     if not indicator:
         raise HTTPException(status_code=404, detail="Indicator not found")
     
+    if calculate_indicator_stats(indicator)["status"] == "pending":
+        raise HTTPException(status_code=409, detail="Период цели ещё не начался")
+
     # Don't allow quick-add for formula indicators
     if indicator.get("input_type") == "formula":
         raise HTTPException(status_code=400, detail="Cannot manually update formula-based indicator")
@@ -1280,7 +1295,10 @@ async def test_telegram(user: dict = Depends(get_current_user)):
     if not chat_id:
         raise HTTPException(status_code=400, detail="Telegram not connected")
     
-    await send_telegram_message(chat_id, "✅ Тестовое уведомление от Трекера!")
+    if not TELEGRAM_TOKEN:
+        raise HTTPException(status_code=503, detail="Бот Telegram не настроен на сервере")
+    if not await send_telegram_message(chat_id, "✅ Тестовое уведомление от Pro Трекинг!"):
+        raise HTTPException(status_code=502, detail="Telegram не принял сообщение. Проверьте Chat ID и запустите @Progress_Pro_bot.")
     return {"message": "Test notification sent"}
 
 
@@ -1299,9 +1317,9 @@ async def send_telegram_message(chat_id: str, text: str):
                 "text": text,
                 "parse_mode": "HTML"
             })
-            return response.status_code == 200
+            return response.status_code == 200 and response.json().get("ok") is True
     except Exception as e:
-        logger.error(f"Failed to send Telegram message: {e}")
+        logger.error("Telegram delivery error: %s", type(e).__name__)
         return False
 
 async def check_and_send_notifications():
@@ -1330,7 +1348,7 @@ async def check_and_send_notifications():
         matching_indicators = {}
         for ind in indicators:
             stats = calculate_indicator_stats(ind)
-            if stats["status"] in notify_statuses:
+            if stats["status"] != "pending" and stats["status"] in notify_statuses:
                 if stats["status"] not in matching_indicators:
                     matching_indicators[stats["status"]] = []
                 matching_indicators[stats["status"]].append(stats)
@@ -1355,7 +1373,7 @@ async def check_and_send_notifications():
                 message += f"{emoji} <b>{name}</b> ({len(inds)}):\n"
                 for ind in inds[:5]:
                     sphere_name = sphere_map.get(ind["sphere_id"], "")
-                    message += f"  • {ind['name']} ({sphere_name})\n"
+                    message += f"  • {escape(ind['name'])} ({escape(sphere_name)})\n"
                     message += f"    {ind['progress_text']}\n"
                 if len(inds) > 5:
                     message += f"  ... и ещё {len(inds) - 5}\n"
@@ -1363,8 +1381,8 @@ async def check_and_send_notifications():
             
             message += "Сделай рефлексию, прими меры! 💪"
             
-            await send_telegram_message(user["telegram_chat_id"], message)
-            logger.info(f"Sent notification to user {user['id']}")
+            if not await send_telegram_message(user["telegram_chat_id"], message):
+                logger.warning("Telegram notification delivery failed")
 
 
 # ============ HISTORY ROUTES ============
@@ -1439,6 +1457,8 @@ async def get_stats(workspace: str = "life", business_id: Optional[str] = None, 
     
     stats_list = [calculate_indicator_stats(ind) for ind in indicators]
     
+    pending = sum(1 for item in stats_list if item["status"] == "pending")
+    stats_list = [item for item in stats_list if item["status"] != "pending"]
     total = len(stats_list)
     green = sum(1 for s in stats_list if s["status"] == "green")
     yellow = sum(1 for s in stats_list if s["status"] == "yellow")
@@ -1452,6 +1472,7 @@ async def get_stats(workspace: str = "life", business_id: Optional[str] = None, 
     
     return {
         "total": total,
+        "pending": pending,
         "green": green,
         "yellow": yellow,
         "red": red,
