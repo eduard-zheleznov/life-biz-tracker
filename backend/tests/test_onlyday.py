@@ -89,3 +89,30 @@ class OnlydayTests(unittest.TestCase):
         self.run_action("confirm", self.start + timedelta(days=1), ids=self.ids,
                         day=(self.start + timedelta(days=1)).date())
         self.assertEqual((self.s["days"], self.s["circles"]), (0, 0))
+
+    def test_local_sphere_and_optional_link(self):
+        self.s.pop("spheres")
+        self.run_action("sphere", name="Мои привычки")
+        local = self.s["spheres"][0]["id"]
+        self.run_action("folder", name="Утро")
+        self.run_action("save", decision=Decision(
+            name="Одна строка\nВторая строка", local_sphere=local, priority=2,
+            folder=self.s["folders"][0]["id"]))
+        key = self.s["catalog"][-1]["id"]
+        self.run_action("add", ids=[key], day=self.start.date())
+        snapshot = self.s["current"]["items"][-1]
+        self.assertEqual(snapshot["name"], "Одна строка\nВторая строка")
+        self.assertEqual(snapshot["sphere"], "")
+        apply(self.s, Action(action="editSphere", revision=0, target=local, name="Мои привычки",
+                             tracker_id="tracker"), self.start, {"tracker"})
+        self.assertEqual(snapshot["sphere"], "")
+        self.run_action("confirm", self.start + timedelta(days=1), ids=[key],
+                        day=(self.start + timedelta(days=1)).date())
+        self.assertEqual(self.s["current"]["items"][0]["sphere"], "tracker")
+        self.assertEqual(self.s["current"]["items"][0]["priority"], 2)
+
+    def test_legacy_link(self):
+        self.s["catalog"][0].update(sphere="legacy", priority=1)
+        self.run_action("confirm", self.start + timedelta(days=1), ids=self.ids,
+                        day=(self.start + timedelta(days=1)).date())
+        self.assertEqual(self.s["current"]["items"][0]["sphere"], "legacy")

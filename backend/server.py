@@ -1050,7 +1050,7 @@ async def create_indicator(data: IndicatorCreate, user: dict = Depends(get_curre
         raise HTTPException(status_code=404, detail="Sphere not found")
     
     if data.decision_priorities and sphere.get("workspace") != "life":
-        raise HTTPException(400, "Onlyday доступен для сфер жизни")
+        raise HTTPException(400, "Pro Привычки доступны для сфер жизни")
     indicator_id = str(uuid.uuid4())
     indicator = {
         "decision_priorities": data.decision_priorities,
@@ -1094,7 +1094,7 @@ async def update_indicator(indicator_id: str, data: IndicatorUpdate, user: dict 
     if data.decision_priorities:
         linked = await db.indicators.find_one({"id": indicator_id, "user_id": user["id"], "business_id": None})
         if not linked:
-            raise HTTPException(400, "Onlyday доступен для сфер жизни")
+            raise HTTPException(400, "Pro Привычки доступны для сфер жизни")
     if "start_date" in data.model_fields_set:
         update_data["start_date"] = data.start_date.isoformat() if data.start_date else None
     if not update_data:

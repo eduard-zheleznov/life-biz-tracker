@@ -41,6 +41,7 @@ class Decision(BaseModel):
     id: str | None = None
     name: str = Field(min_length=1, max_length=1000)
     folder: str = ""
+    local_sphere: str = ""
     sphere: str = ""
     priority: Literal[1, 2, 3] | None = None
     weight: bool = False
@@ -50,19 +51,21 @@ class Decision(BaseModel):
     def validate_decision(self):
         self.name = self.name.strip()
         require(self.name and all(0 <= d <= 6 for d in self.weekdays), "Проверьте название и расписание")
-        require(bool(self.sphere) == bool(self.priority), "Выберите сферу и приоритет вместе")
+        require(not self.sphere or self.priority, "Укажите приоритет для синхронизации")
         return self
 
 
 class Action(BaseModel):
     revision: int
     action: Literal["start", "confirm", "add", "mark", "refuse", "pause", "resume",
-                    "save", "archive", "folder", "rename", "removeFolder", "order", "settings"]
+                    "save", "archive", "folder", "rename", "removeFolder", "order", "settings",
+                    "sphere", "editSphere", "removeSphere"]
     ids: list[str] = Field(default_factory=list, max_length=1000)
     day: date | None = None
     until: date | None = None
     name: str = Field(default="", max_length=80)
     target: str = ""
+    tracker_id: str = ""
     done: bool = True
     decision: Decision | None = None
     settings: Settings | None = None
@@ -70,7 +73,7 @@ class Action(BaseModel):
 
 def empty(uid, days=0, circles=0, trial=0):
     return {"_id": uid, "revision": 0, "settings": Settings().model_dump(mode="json"),
-            "days": days, "circles": circles, "trial": trial, "catalog": [], "folders": [],
+            "days": days, "circles": circles, "trial": trial, "catalog": [], "folders": [], "spheres": [],
             "current": None, "pending": [], "sent": [], "events": []}
 
 
@@ -133,11 +136,16 @@ def take(state, ids):
     already = {item["id"] for item in day["items"]}
     catalog = {item["id"]: item for item in state["catalog"] if not item.get("archived")}
     require(set(ids) <= catalog.keys(), "Решение больше недоступно")
+    links = {s["id"]: s["tracker_id"] for s in state.get("spheres", [])}
     for key in ids:
         if key not in already:
             item = catalog[key]
-            day["items"].append({k: item[k] for k in ("id", "name", "weight", "priority", "sphere")})
-            day["items"][-1]["status"] = "open"
+            local = item.get("local_sphere", "")
+            tracker = links.get(local, item.get("sphere", "")) if item["priority"] else ""
+            day["items"].append({
+                "id": key, "name": item["name"], "weight": item["weight"], "priority": item["priority"],
+                "local_sphere": local, "sphere": tracker, "status": "open",
+            })
             already.add(key)
 
 
@@ -179,6 +187,26 @@ def apply(state, action, now, spheres):
     catalog = state["catalog"]
     by_id = {item["id"]: item for item in catalog}
     ids = action.ids
+    local_spheres = state.setdefault("spheres", [])
+    if kind in ("sphere", "editSphere", "removeSphere"):
+        name = action.name.strip()
+        selected = next((s for s in local_spheres if s["id"] == action.target), None)
+        if kind == "removeSphere":
+            require(selected, "Сфера недоступна")
+            require(not any(i.get("local_sphere") == action.target for i in catalog),
+                    "Сначала перенесите решения в другую сферу или уберите привязку")
+            local_spheres.remove(selected)
+            return
+        require(name, "Введите название сферы")
+        require(not action.tracker_id or action.tracker_id in spheres, "Сфера Pro Трекинга недоступна")
+        require(not any(s["name"].casefold() == name.casefold() and s != selected for s in local_spheres),
+                "Такая сфера уже есть")
+        if kind == "sphere":
+            selected = {"id": str(uuid4())}
+            local_spheres.append(selected)
+        require(selected, "Сфера недоступна")
+        selected.update(name=name, tracker_id=action.tracker_id)
+        return
     if kind == "settings":
         require(action.settings, "Заполните настройки")
         adjusted = now.astimezone(ZoneInfo(action.settings.zone))
@@ -197,7 +225,11 @@ def apply(state, action, now, spheres):
     if kind == "save":
         data = action.decision
         require(data, "Заполните решение")
+        require(not data.local_sphere or data.local_sphere in {s["id"] for s in local_spheres},
+                "Выберите сферу Pro Привычки")
         require(not data.sphere or data.sphere in spheres, "Выберите свою сферу")
+        if data.local_sphere:
+            data.sphere = ""
         require(not data.folder or data.folder in {f["id"] for f in state["folders"]}, "Папка недоступна")
         if data.id:
             require(data.id in by_id, "Решение удалено")
@@ -210,12 +242,15 @@ def apply(state, action, now, spheres):
         folders = state["folders"]
         if kind == "folder":
             require(name, "Введите название папки")
+            require(not any(f["name"].casefold() == name.casefold() for f in folders), "Такая папка уже есть")
             folders.append({"id": str(uuid4()), "name": name})
         else:
             folder = next((f for f in folders if f["id"] == action.target), None)
             require(folder, "Папка недоступна")
             if kind == "rename":
                 require(name, "Введите название папки")
+                require(not any(f["name"].casefold() == name.casefold() and f != folder for f in folders),
+                        "Такая папка уже есть")
                 folder["name"] = name
             else:
                 folders.remove(folder)
@@ -330,7 +365,7 @@ async def process(db, uid, action=None, notify=None, instant=None):
                 for message in messages:
                     await notify(message)
                 for minutes in alerts:
-                    await notify(f"Onlyday · До окончания ЗВС {minutes} мин. Завершите вчерашний день и выберите решения.")
+                    await notify(f"Pro Привычки · До окончания ЗВС {minutes} мин. Завершите вчерашний день и выберите решения.")
         return state, now
     raise HTTPException(409, "Параллельное изменение. Повторите попытку")
 
@@ -342,7 +377,8 @@ async def view(db, uid, action=None):
     history = await db.onlyday_history.find({"user_id": uid}, {"_id": 0, "user_id": 0}).sort("date", -1).to_list(None)
     spheres = await db.spheres.find({"user_id": uid, "workspace": "life"}, {"_id": 0, "name": 1, "id": 1}).sort("order").to_list(1000)
     return {**{k: state[k] for k in ("revision", "settings", "days", "circles", "catalog", "folders", "current", "trial")},
-            "history": history, "spheres": spheres, "today": today.isoformat(),
+            "history": history, "spheres": state.get("spheres", []), "tracker_spheres": spheres,
+            "today": today.isoformat(),
             "now": now.isoformat(), "trial_end": state.get("trial_end"),
             "limit": 1 + state["days"] // 100, "planned": planned(state, today),
             "waiting": bool(current and (current["date"] < today.isoformat() or current["mode"] == "waiting")),
