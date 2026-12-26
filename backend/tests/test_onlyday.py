@@ -1,0 +1,91 @@
+import unittest
+from datetime import datetime, timedelta
+from onlyday import Action, Decision, advance, apply, empty, reminders
+
+
+class OnlydayTests(unittest.TestCase):
+    def setUp(self):
+        self.s = empty("test", 619, 5, 0)
+        self.start = datetime(2027, 1, 1, 6)
+        for i in range(4):
+            self.run_action("save", decision=Decision(name=str(i), weight=i == 0))
+        self.ids = [i["id"] for i in self.s["catalog"]]
+        self.run_action("start")
+        self.run_action("confirm", ids=self.ids, day=self.start.date())
+
+    def run_action(self, kind, now=None, **kwargs):
+        apply(self.s, Action(action=kind, revision=0, **kwargs), now or self.start, set())
+
+    def mark(self, ids):
+        for key in ids:
+            self.run_action("mark", day=self.start.date(), target=key)
+
+    def test_automatic(self):
+        self.mark(self.ids)
+        advance(self.s, self.start + timedelta(days=1, hours=1, minutes=59))
+        self.assertEqual(self.s["days"], 619)
+        advance(self.s, self.start + timedelta(days=1, hours=2))
+        self.assertEqual((self.s["days"], self.s["circles"]), (620, 6))
+        self.assertEqual(self.s["current"]["mode"], "auto")
+        self.assertEqual(len(self.s["current"]["items"]), 4)
+
+    def test_incomplete(self):
+        self.mark(self.ids[:2])
+        advance(self.s, self.start + timedelta(days=1, hours=2))
+        self.assertEqual((self.s["days"], self.s["circles"]), (619, 2))
+        self.assertEqual(self.s["current"]["mode"], "missed")
+        self.assertEqual(self.s["current"]["items"], [])
+
+    def test_limit(self):
+        self.s["days"] = 95
+        self.run_action("confirm", self.start + timedelta(days=1), ids=self.ids,
+                        day=(self.start + timedelta(days=1)).date())
+        self.assertEqual((self.s["days"], self.s["circles"]), (0, 0))
+
+    def test_trial(self):
+        self.s["trial_end"] = "2027-01-05"
+        advance(self.s, self.start + timedelta(days=4, hours=2))
+        self.assertEqual((self.s["days"], self.s["circles"]), (619, 5))
+        advance(self.s, self.start + timedelta(days=5, hours=2))
+        self.assertEqual(self.s["circles"], 4)
+
+    def test_pause(self):
+        self.mark(self.ids)
+        self.run_action("pause", ids=self.ids, until=self.start.date() + timedelta(days=7))
+        advance(self.s, self.start + timedelta(days=7, hours=2))
+        self.assertEqual((self.s["days"], self.s["circles"]), (620, 6))
+        self.assertEqual(self.s["current"]["mode"], "rest")
+        advance(self.s, self.start + timedelta(days=8, hours=2))
+        self.assertEqual(self.s["current"]["mode"], "auto")
+
+    def test_no_weight(self):
+        self.s["current"]["items"][0]["weight"] = False
+        self.mark(self.ids)
+        advance(self.s, self.start + timedelta(days=1, hours=2))
+        self.assertEqual(self.s["days"], 619)
+
+    def test_reminders(self):
+        self.s["settings"]["reminders"] = [120, 60, 30]
+        for n in (120, 60, 30):
+            now = self.start + timedelta(days=1, hours=2, minutes=-n)
+            self.assertEqual(reminders(self.s, now), [n])
+
+
+    def test_refusal_charged_once(self):
+        self.run_action("refuse", day=self.start.date(), target=self.ids[0])
+        self.assertEqual(self.s["circles"], 4)
+        self.mark(self.ids[1:])
+        self.run_action("confirm", self.start + timedelta(days=1), ids=self.ids,
+                        day=(self.start + timedelta(days=1)).date())
+        self.assertEqual(self.s["circles"], 4)
+
+    def test_five_days_after_late_start(self):
+        self.s.update(current=None, trial=5)
+        self.run_action("start", self.start + timedelta(hours=6))
+        self.assertEqual(self.s["trial_end"], "2027-01-06")
+
+    def test_insufficient_balance(self):
+        self.s["circles"] = 2
+        self.run_action("confirm", self.start + timedelta(days=1), ids=self.ids,
+                        day=(self.start + timedelta(days=1)).date())
+        self.assertEqual((self.s["days"], self.s["circles"]), (0, 0))

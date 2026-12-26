@@ -16,6 +16,7 @@ import httpx
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from contextlib import asynccontextmanager
 import calendar
+import onlyday
 from html import escape
 import re
 import json
@@ -67,6 +68,7 @@ DEFAULT_LIFE_SPHERES = ["Здоровье", "Отношения", "Карьер�
 async def lifespan(app: FastAPI):
     # Startup - add notification jobs
     scheduler.add_job(check_and_send_notifications, 'cron', minute=0, timezone="UTC", id="notify")
+    scheduler.add_job(check_onlyday, 'cron', second=0, timezone="UTC", id="onlyday", max_instances=1)
     # Auto-save history every 30 minutes
     scheduler.add_job(auto_save_history, 'interval', minutes=30, id='auto_save')
     scheduler.start()
@@ -177,6 +179,7 @@ class GoalDates(BaseModel):
 
 
 class IndicatorCreate(GoalDates):
+    decision_priorities: list[Literal[1, 2, 3]] = Field(default_factory=list, max_length=3)
     name: str
     sphere_id: str
     note: Optional[str] = ""
@@ -198,6 +201,7 @@ class IndicatorCreate(GoalDates):
     reminder_hours: int = 24  # Hours without update to trigger reminder
 
 class IndicatorUpdate(GoalDates):
+    decision_priorities: Optional[list[Literal[1, 2, 3]]] = Field(default=None, max_length=3)
     name: Optional[str] = None
     note: Optional[str] = None
     unit: Optional[str] = None
@@ -216,6 +220,8 @@ class IndicatorUpdate(GoalDates):
     reminder_hours: Optional[int] = None
 
 class IndicatorResponse(BaseModel):
+    decision_priorities: list[int] = []
+    automatic_value: int = 0
     id: str
     name: str
     sphere_id: str
@@ -1034,6 +1040,7 @@ async def get_indicators(workspace: str = "life", business_id: Optional[str] = N
                 business_id
             )
     
+    await onlyday.enrich(db, user["id"], indicators)
     return [calculate_indicator_stats(ind) for ind in indicators]
 
 @api_router.post("/indicators", response_model=IndicatorResponse)
@@ -1042,8 +1049,11 @@ async def create_indicator(data: IndicatorCreate, user: dict = Depends(get_curre
     if not sphere:
         raise HTTPException(status_code=404, detail="Sphere not found")
     
+    if data.decision_priorities and sphere.get("workspace") != "life":
+        raise HTTPException(400, "Onlyday доступен для сфер жизни")
     indicator_id = str(uuid.uuid4())
     indicator = {
+        "decision_priorities": data.decision_priorities,
         "id": indicator_id,
         "name": data.name,
         "sphere_id": data.sphere_id,
@@ -1075,11 +1085,16 @@ async def create_indicator(data: IndicatorCreate, user: dict = Depends(get_curre
             sphere.get("business_id")
         )
     
+    await onlyday.enrich(db, user["id"], [indicator])
     return calculate_indicator_stats(indicator)
 
 @api_router.put("/indicators/{indicator_id}", response_model=IndicatorResponse)
 async def update_indicator(indicator_id: str, data: IndicatorUpdate, user: dict = Depends(get_current_user)):
     update_data = {k: v for k, v in data.model_dump().items() if v is not None}
+    if data.decision_priorities:
+        linked = await db.indicators.find_one({"id": indicator_id, "user_id": user["id"], "business_id": None})
+        if not linked:
+            raise HTTPException(400, "Onlyday доступен для сфер жизни")
     if "start_date" in data.model_fields_set:
         update_data["start_date"] = data.start_date.isoformat() if data.start_date else None
     if not update_data:
@@ -1107,6 +1122,7 @@ async def update_indicator(indicator_id: str, data: IndicatorUpdate, user: dict 
             {"$set": {"accumulated_value": indicator["accumulated_value"]}}
         )
     
+    await onlyday.enrich(db, user["id"], [indicator])
     return calculate_indicator_stats(indicator)
 
 @api_router.post("/indicators/{indicator_id}/quick-add", response_model=IndicatorResponse)
@@ -1122,13 +1138,14 @@ async def quick_add(indicator_id: str, data: QuickAddRequest, user: dict = Depen
     if indicator.get("input_type") == "formula":
         raise HTTPException(status_code=400, detail="Cannot manually update formula-based indicator")
     
-    new_value = indicator.get("accumulated_value", 0) + data.value
-    await db.indicators.update_one(
-        {"id": indicator_id},
-        {"$set": {"accumulated_value": new_value}}
+    from pymongo import ReturnDocument
+    indicator = await db.indicators.find_one_and_update(
+        {"id": indicator_id, "user_id": user["id"]},
+        {"$inc": {"accumulated_value": data.value}}, return_document=ReturnDocument.AFTER
     )
-    
-    indicator["accumulated_value"] = new_value
+    if not indicator:
+        raise HTTPException(404, "Показатель удалён")
+    await onlyday.enrich(db, user["id"], [indicator])
     return calculate_indicator_stats(indicator)
 
 @api_router.delete("/indicators/{indicator_id}")
@@ -1345,6 +1362,7 @@ async def check_and_send_notifications():
         
         indicators = await db.indicators.find({"user_id": user["id"]}, {"_id": 0}).to_list(1000)
         
+        await onlyday.enrich(db, user["id"], indicators)
         matching_indicators = {}
         for ind in indicators:
             stats = calculate_indicator_stats(ind)
@@ -1455,6 +1473,7 @@ async def get_stats(workspace: str = "life", business_id: Optional[str] = None, 
         {"_id": 0}
     ).to_list(1000)
     
+    await onlyday.enrich(db, user["id"], indicators)
     stats_list = [calculate_indicator_stats(ind) for ind in indicators]
     
     pending = sum(1 for item in stats_list if item["status"] == "pending")
@@ -1497,6 +1516,33 @@ async def health():
         "service": "life-biz-tracker-api",
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
+
+@api_router.get("/onlyday")
+async def onlyday_get(user: dict = Depends(get_current_user)):
+    return await onlyday.view(db, user["id"])
+
+
+@api_router.post("/onlyday")
+async def onlyday_update(action: onlyday.Action, user: dict = Depends(get_current_user)):
+    return await onlyday.view(db, user["id"], action)
+
+
+async def check_onlyday():
+    async for account in db.onlyday.find({"current": {"$ne": None}}, {"_id": 1}):
+        uid = account["_id"]
+        user = await db.users.find_one({"id": uid}, {"telegram_chat_id": 1})
+        if not user:
+            continue
+
+        async def notify(text):
+            if user.get("telegram_chat_id"):
+                await send_telegram_message(user["telegram_chat_id"], text)
+
+        try:
+            await onlyday.process(db, uid, notify=notify)
+        except Exception:
+            logger.exception("Onlyday daily check failed")
+
 
 # Include router and configure CORS
 app.include_router(api_router)
