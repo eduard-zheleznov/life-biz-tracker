@@ -13,6 +13,8 @@ import { toast } from "sonner";
 import axios from "axios";
 import { API } from "../App";
 
+const ANIMATED_TITLE_WORDS = ["сфер жизни", "бизнеса"];
+
 // Animated title component - cursor moves with text
 function AnimatedTitle() {
   const [text, setText] = useState("сфер жизни");
@@ -20,8 +22,6 @@ function AnimatedTitle() {
   const [loopNum, setLoopNum] = useState(0);
   const [typingSpeed, setTypingSpeed] = useState(100);
   const [showCursor, setShowCursor] = useState(true);
-
-  const words = ["сфер жизни", "бизнеса"];
 
   // Cursor blink effect
   useEffect(() => {
@@ -33,8 +33,8 @@ function AnimatedTitle() {
 
   useEffect(() => {
     const handleTyping = () => {
-      const i = loopNum % words.length;
-      const fullText = words[i];
+      const i = loopNum % ANIMATED_TITLE_WORDS.length;
+      const fullText = ANIMATED_TITLE_WORDS[i];
 
       setText(
         isDeleting

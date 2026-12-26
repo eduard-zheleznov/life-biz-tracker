@@ -1,0 +1,17 @@
+.DS_Store
+**/.DS_Store
+**/node_modules
+**/build
+**/dist
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/.idea
+**/.vscode
+memory
+test_reports
+tests
+backend_test.py
+backend_test_results.json
+test_result.md

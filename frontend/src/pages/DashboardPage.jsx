@@ -43,6 +43,7 @@ import {
   Building2,
   History,
 } from "lucide-react";
+import { buildOfflineSnapshotKey, readOfflineSnapshot, saveOfflineSnapshot } from "../lib/offline-cache";
 
 const PERIODS = [
   { value: "day", label: "День", total: "days_in_year" },
@@ -133,23 +134,51 @@ export default function DashboardPage() {
   const [supportOpen, setSupportOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyList, setHistoryList] = useState([]);
+  const offlineFallbackShownRef = useRef(false);
 
   const fetchData = useCallback(async () => {
+    const snapshotKey = buildOfflineSnapshotKey({
+      userId: user?.id,
+      workspace: "life",
+      period: selectedPeriod,
+    });
+
     try {
       const [spheresRes, indicatorsRes, statsRes] = await Promise.all([
         axios.get(`${API}/spheres?workspace=life`),
         axios.get(`${API}/indicators?workspace=life`),
         axios.get(`${API}/stats?workspace=life&period=${selectedPeriod}`),
       ]);
+
       setSpheres(spheresRes.data);
       setIndicators(indicatorsRes.data);
       setStats(statsRes.data);
+      saveOfflineSnapshot(snapshotKey, {
+        spheres: spheresRes.data,
+        indicators: indicatorsRes.data,
+        stats: statsRes.data,
+      });
+      offlineFallbackShownRef.current = false;
     } catch (error) {
-      toast.error("Ошибка загрузки данных");
+      const cachedSnapshot = readOfflineSnapshot(snapshotKey);
+
+      if (cachedSnapshot?.data) {
+        setSpheres(cachedSnapshot.data.spheres || []);
+        setIndicators(cachedSnapshot.data.indicators || []);
+        setStats(cachedSnapshot.data.stats || null);
+
+        if (!offlineFallbackShownRef.current) {
+          const savedAt = new Date(cachedSnapshot.savedAt).toLocaleString("ru-RU");
+          toast.warning(`Сеть недоступна. Показан последний сохранённый снимок от ${savedAt}.`);
+          offlineFallbackShownRef.current = true;
+        }
+      } else {
+        toast.error("Ошибка загрузки данных");
+      }
     } finally {
       setLoading(false);
     }
-  }, [selectedPeriod]);
+  }, [selectedPeriod, user?.id]);
 
   useEffect(() => {
     fetchData();
@@ -232,7 +261,7 @@ export default function DashboardPage() {
         prev.map((ind) => (ind.id === indicatorId ? res.data : ind))
       );
       setEditingValue(null);
-      const statsRes = await axios.get(`${API}/stats?period=${selectedPeriod}`);
+      const statsRes = await axios.get(`${API}/stats?workspace=life&period=${selectedPeriod}`);
       setStats(statsRes.data);
     } catch (error) {
       toast.error("Ошибка обновления");

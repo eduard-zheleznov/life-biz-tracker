@@ -53,6 +53,7 @@ import {
   History,
   Calculator,
 } from "lucide-react";
+import { buildOfflineSnapshotKey, readOfflineSnapshot, saveOfflineSnapshot } from "../lib/offline-cache";
 
 export default function BusinessDashboard() {
   const navigate = useNavigate();
@@ -77,6 +78,7 @@ export default function BusinessDashboard() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyList, setHistoryList] = useState([]);
   const [instructionsOpen, setInstructionsOpen] = useState(false);
+  const offlineFallbackShownRef = useRef(false);
 
   const markBusinessInstructionsSeen = async () => {
     try {
@@ -92,26 +94,54 @@ export default function BusinessDashboard() {
       setLoading(false);
       return;
     }
-    
+
+    const snapshotKey = buildOfflineSnapshotKey({
+      userId: user?.id,
+      workspace: "business",
+      businessId,
+      period: selectedPeriod,
+    });
+
     try {
       const [spheresRes, indicatorsRes, statsRes] = await Promise.all([
         axios.get(`${API}/spheres?workspace=business&business_id=${businessId}`),
         axios.get(`${API}/indicators?workspace=business&business_id=${businessId}`),
         axios.get(`${API}/stats?workspace=business&business_id=${businessId}&period=${selectedPeriod}`),
       ]);
+
       setSpheres(spheresRes.data);
       setIndicators(indicatorsRes.data);
       setStats(statsRes.data);
+      saveOfflineSnapshot(snapshotKey, {
+        spheres: spheresRes.data,
+        indicators: indicatorsRes.data,
+        stats: statsRes.data,
+      });
+      offlineFallbackShownRef.current = false;
     } catch (error) {
-      toast.error("Ошибка загрузки данных");
+      const cachedSnapshot = readOfflineSnapshot(snapshotKey);
+
+      if (cachedSnapshot?.data) {
+        setSpheres(cachedSnapshot.data.spheres || []);
+        setIndicators(cachedSnapshot.data.indicators || []);
+        setStats(cachedSnapshot.data.stats || null);
+
+        if (!offlineFallbackShownRef.current) {
+          const savedAt = new Date(cachedSnapshot.savedAt).toLocaleString("ru-RU");
+          toast.warning(`Сеть недоступна. Показан последний снимок бизнеса от ${savedAt}.`);
+          offlineFallbackShownRef.current = true;
+        }
+      } else {
+        toast.error("Ошибка загрузки данных");
+      }
     } finally {
       setLoading(false);
     }
-  }, [selectedPeriod, businessId]);
+  }, [selectedPeriod, businessId, user?.id]);
 
   useEffect(() => {
-    loadBusinesses().then(() => fetchData());
-  }, []);
+    loadBusinesses();
+  }, [loadBusinesses]);
 
   useEffect(() => {
     if (businessId) {

@@ -297,8 +297,8 @@ export default function BusinessSettings() {
   }, [businessId]);
 
   useEffect(() => {
-    loadBusinesses().then(() => fetchData());
-  }, []);
+    loadBusinesses();
+  }, [loadBusinesses]);
 
   useEffect(() => {
     if (businessId) {

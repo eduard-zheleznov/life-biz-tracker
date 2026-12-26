@@ -1,5 +1,5 @@
-import { useState, useEffect, createContext, useContext } from "react";
-import { BrowserRouter, Routes, Route, Navigate, useNavigate } from "react-router-dom";
+import { useState, useEffect, useCallback, createContext, useContext } from "react";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import axios from "axios";
 import { Toaster, toast } from "sonner";
 import LoginPage from "./pages/LoginPage";
@@ -7,10 +7,29 @@ import DashboardPage from "./pages/DashboardPage";
 import SettingsPage from "./pages/SettingsPage";
 import BusinessDashboard from "./pages/BusinessDashboard";
 import BusinessSettings from "./pages/BusinessSettings";
+import PWAInstallPrompt from "./components/PWAInstallPrompt";
 import "./App.css";
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
+function normalizeBaseUrl(value) {
+  if (!value) {
+    return "";
+  }
+
+  return value.replace(/\/+$/, "");
+}
+
+function resolveBackendUrl() {
+  if (typeof window === "undefined") {
+    return normalizeBaseUrl(process.env.REACT_APP_BACKEND_URL);
+  }
+
+  return normalizeBaseUrl(process.env.REACT_APP_BACKEND_URL || window.location.origin);
+}
+
+const BACKEND_URL = resolveBackendUrl();
 export const API = `${BACKEND_URL}/api`;
+
+axios.defaults.timeout = 15000;
 
 // Auth Context
 const AuthContext = createContext(null);
@@ -35,7 +54,7 @@ axios.interceptors.response.use(
   (error) => {
     if (error.response?.status === 401) {
       localStorage.removeItem("token");
-      window.location.href = "/login";
+      window.location.assign("/login");
     }
     return Promise.reject(error);
   }
@@ -123,25 +142,25 @@ function WorkspaceProvider({ children }) {
   const [businessId, setBusinessId] = useState(localStorage.getItem("currentBusinessId") || null);
   const [businesses, setBusinesses] = useState([]);
 
-  const switchWorkspace = (ws) => {
+  const switchWorkspace = useCallback((ws) => {
     setWorkspace(ws);
     localStorage.setItem("currentWorkspace", ws);
     if (ws === "life") {
       setBusinessId(null);
       localStorage.removeItem("currentBusinessId");
     }
-  };
+  }, []);
 
-  const switchBusiness = (id) => {
+  const switchBusiness = useCallback((id) => {
     setBusinessId(id);
     if (id) {
       localStorage.setItem("currentBusinessId", id);
     } else {
       localStorage.removeItem("currentBusinessId");
     }
-  };
+  }, []);
 
-  const loadBusinesses = async () => {
+  const loadBusinesses = useCallback(async () => {
     try {
       const res = await axios.get(`${API}/businesses`);
       setBusinesses(res.data);
@@ -153,7 +172,7 @@ function WorkspaceProvider({ children }) {
     } catch (e) {
       return [];
     }
-  };
+  }, [businessId, switchBusiness]);
 
   return (
     <WorkspaceContext.Provider value={{ 
@@ -184,6 +203,24 @@ function PrivateRoute({ children }) {
 }
 
 function App() {
+  useEffect(() => {
+    const handleOnline = () => {
+      toast.success("Соединение восстановлено");
+    };
+
+    const handleOffline = () => {
+      toast.warning("Нет сети. Приложение покажет последний сохранённый снимок, если он доступен.");
+    };
+
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
+
   return (
     <BrowserRouter>
       <AuthProvider>
@@ -224,6 +261,7 @@ function App() {
                 }
               />
             </Routes>
+            <PWAInstallPrompt />
             <Toaster position="top-center" richColors closeButton />
           </div>
         </WorkspaceProvider>

@@ -1,0 +1,16 @@
+[Unit]
+Description=Life Biz Tracker FastAPI backend
+After=network.target mongod.service
+Requires=mongod.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/life-biz-tracker/backend
+EnvironmentFile=/opt/life-biz-tracker/backend/.env
+ExecStart=/opt/life-biz-tracker/backend/.venv/bin/uvicorn server:app --host 127.0.0.1 --port 8101
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

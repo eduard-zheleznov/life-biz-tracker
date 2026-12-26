@@ -1,0 +1,32 @@
+{
+    auto_https disable_redirects
+}
+
+https://147.45.157.76.sslip.io {
+    encode gzip zstd
+
+    header {
+        Referrer-Policy strict-origin-when-cross-origin
+        X-Content-Type-Options nosniff
+        X-Frame-Options SAMEORIGIN
+        Permissions-Policy "camera=(), microphone=(), geolocation=()"
+    }
+
+    @immutableAssets path /static/* *.js *.css *.woff2 *.png *.jpg *.jpeg *.webp *.svg
+    header @immutableAssets Cache-Control "public, max-age=31536000, immutable"
+
+    @mutableAssets path /index.html /manifest.webmanifest /sw.js /offline.html
+    header @mutableAssets Cache-Control "no-cache, no-store, must-revalidate"
+
+    route {
+        handle /api/* {
+            reverse_proxy 127.0.0.1:8101
+        }
+
+        handle {
+            root * /var/www/life-biz-tracker/current
+            try_files {path} /index.html
+            file_server
+        }
+    }
+}

@@ -34,6 +34,8 @@ JWT_EXPIRATION_DAYS = 365
 
 # Telegram settings
 TELEGRAM_TOKEN = os.environ.get('TELEGRAM_BOT_TOKEN', '')
+cors_origins = [origin.strip() for origin in os.environ.get('CORS_ORIGINS', 'http://localhost:3000').split(',') if origin.strip()]
+allow_all_cors_origins = '*' in cors_origins
 
 # Security
 security = HTTPBearer()
@@ -1466,13 +1468,22 @@ async def get_stats(workspace: str = "life", business_id: Optional[str] = None, 
 async def root():
     return {"message": "Трекер API", "status": "ok"}
 
+
+@api_router.get("/health")
+async def health():
+    return {
+        "status": "ok",
+        "service": "life-biz-tracker-api",
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
+
 # Include router and configure CORS
 app.include_router(api_router)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_credentials=True,
-    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
+    allow_credentials=not allow_all_cors_origins,
+    allow_origins=cors_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
