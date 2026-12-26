@@ -182,6 +182,9 @@ export default function DashboardPage() {
 
   useEffect(() => {
     fetchData();
+    const refresh = () => { if (!document.hidden) fetchData(); };
+    document.addEventListener("visibilitychange", refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
   }, [fetchData]);
 
   const handleQuickAdd = async (indicatorId, value) => {
@@ -251,7 +254,7 @@ export default function DashboardPage() {
       let finalValue = parseFloat(newValue) || 0;
       
       if (isAddition && indicator) {
-        finalValue = indicator.accumulated_value + finalValue;
+        return handleQuickAdd(indicatorId, finalValue);
       }
       
       const res = await axios.put(`${API}/indicators/${indicatorId}`, {
@@ -600,6 +603,11 @@ export default function DashboardPage() {
       {/* Stats Summary with Filter */}
       {stats && (
         <div className="max-w-4xl mx-auto px-3 py-3">
+          {indicators.some(i => i.decision_priorities?.length) && (
+            <a className="mb-2 block text-xs text-blue-700 hover:underline" href="https://onlyday.biz-vip.pro">
+              Открыть Onlyday ↗
+            </a>
+          )}
           {stats.pending > 0 && (
             <button
               className="mb-2 w-full rounded-lg bg-slate-100 py-2 text-sm text-slate-700 hover:bg-slate-200"
@@ -901,7 +909,12 @@ export default function DashboardPage() {
                               </PopoverTrigger>
                               <PopoverContent className="w-auto p-2">
                                 <div className="space-y-2">
-                                  <p className="text-xs text-muted-foreground">Прибавить или заменить?</p>
+                                  <p className="text-xs text-muted-foreground">
+                                    {indicator.decision_priorities?.length
+                                      ? `Onlyday: ${indicator.automatic_value} · Вручную: ${formatNumber(indicator.accumulated_value - indicator.automatic_value)}`
+                                      : "Прибавить или заменить?"}
+                                  </p>
+                                  {indicator.decision_priorities?.length > 0 && <p className="text-xs">«=» заменяет ручную часть</p>}
                                   <div className="flex gap-2">
                                     <Input
                                       type="number"

@@ -47,6 +47,9 @@ const webpackConfig = {
       '@': path.resolve(__dirname, 'src'),
     },
     configure: (webpackConfig) => {
+      if (process.env.ONLYDAY === "1") {
+        webpackConfig.entry = path.resolve(__dirname, "src/onlyday/index.jsx");
+      }
 
       // Add ignored patterns to reduce watched directories
         webpackConfig.watchOptions = {

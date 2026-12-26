@@ -157,6 +157,28 @@ function SortableLifeSphereItem({ sphere, indicators, onEdit, onDelete, editingS
 }
 
 // Sortable Indicator Item for Life Tracker
+function OnlydayLink({ data, update }) {
+  const selected = data.decision_priorities || [];
+  return (
+    <div className="space-y-2 rounded-xl bg-slate-50 p-3">
+      <Label>Onlyday · Автоматический подсчёт</Label>
+      <div className="flex gap-2">
+        {[1, 2, 3].map((n) => (
+          <Button key={n} type="button" size="sm" variant={selected.includes(n) ? "default" : "outline"}
+            aria-pressed={selected.includes(n)}
+            onClick={() => update({ ...data, decision_priorities: selected.includes(n)
+              ? selected.filter((i) => i !== n) : [...selected, n] })}>
+            №{n}
+          </Button>
+        ))}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {selected.length ? "Выполненные решения этой сферы прибавляются к ручному значению." : "Выберите приоритеты решений этой сферы или оставьте ручной ввод."}
+      </p>
+    </div>
+  );
+}
+
 function SortableLifeIndicatorItem({ indicator, onDelete, onUpdate, allIndicators }) {
   const {
     attributes,
@@ -191,6 +213,7 @@ function SortableLifeIndicatorItem({ indicator, onDelete, onUpdate, allIndicator
         <span className="text-sm font-medium truncate block">{indicator.name}</span>
         <span className="text-xs text-muted-foreground">
           Цель: {indicator.yearly_goal} {indicator.unit}
+          {indicator.decision_priorities?.length > 0 && <> · Onlyday №{indicator.decision_priorities.join(", ")}</>}
           {indicator.start_date && <> · с {indicator.start_date.split("-").reverse().join(".")}</>}
         </span>
       </div>
@@ -466,6 +489,7 @@ export default function SettingsPage() {
         goal_period: newIndicator.goal_period,
         goal_period_days: newIndicator.goal_period === "custom" ? newIndicator.goal_period_days : null,
         start_date: newIndicator.start_date,
+        decision_priorities: newIndicator.decision_priorities || [],
         quick_steps: quickStepsArray,
         order: indicators.filter((i) => i.sphere_id === newIndicator.sphere_id).length,
       });
@@ -918,6 +942,7 @@ export default function SettingsPage() {
                     value={newIndicator.start_date}
                     onChange={(start_date) => setNewIndicator({ ...newIndicator, start_date })}
                   />
+                  <OnlydayLink data={newIndicator} update={setNewIndicator} />
                   <div className="space-y-1">
                     <Label className="text-xs">Варианты для быстрого ввода чисел (через пробел)</Label>
                     <Input
@@ -1011,6 +1036,7 @@ function EditLifeIndicatorForm({ indicator, onSave }) {
     goal_period: indicator.goal_period || "year",
     goal_period_days: indicator.goal_period_days,
     start_date: indicator.start_date,
+    decision_priorities: indicator.decision_priorities || [],
     quick_steps: indicator.quick_steps.join(" "),
   });
 
@@ -1036,6 +1062,7 @@ function EditLifeIndicatorForm({ indicator, onSave }) {
       goal_period: formData.goal_period,
       goal_period_days: formData.goal_period === "custom" ? formData.goal_period_days : null,
       start_date: formData.start_date,
+      decision_priorities: formData.decision_priorities || [],
       quick_steps: quickStepsArray,
     });
   };
@@ -1139,6 +1166,7 @@ function EditLifeIndicatorForm({ indicator, onSave }) {
           value={formData.start_date}
           onChange={(start_date) => setFormData({ ...formData, start_date })}
         />
+        <OnlydayLink data={formData} update={setFormData} />
         <div className="space-y-1">
           <Label className="text-xs">Варианты для быстрого ввода чисел</Label>
           <Input
