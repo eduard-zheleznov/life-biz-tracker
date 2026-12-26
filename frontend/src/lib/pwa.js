@@ -55,7 +55,9 @@ export function registerServiceWorker() {
     }
   };
 
+  const hadController = Boolean(navigator.serviceWorker.controller);
   navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController) return;
     if (isRefreshing) {
       return;
     }

@@ -1,4 +1,4 @@
-const VERSION = "2026-04-02-1";
+const VERSION = "2026-12-26-1";
 const SHELL_CACHE = `life-biz-tracker-shell-${VERSION}`;
 const STATIC_CACHE = `life-biz-tracker-static-${VERSION}`;
 const CACHE_NAMES = [SHELL_CACHE, STATIC_CACHE];
@@ -7,11 +7,11 @@ const APP_SHELL_FILES = [
   "/index.html",
   "/offline.html",
   "/manifest.webmanifest",
-  "/favicon.svg",
-  "/apple-touch-icon.png",
-  "/icon-192.png",
-  "/icon-512.png",
-  "/maskable-icon-512.png",
+  "/pro-favicon-64.png",
+  "/pro-touch-180.png",
+  "/pro-app-192.png",
+  "/pro-app-512.png",
+  "/pro-mask-512.png",
 ];
 
 const toAbsoluteUrl = (path) => new URL(path, self.location.origin).toString();
@@ -106,7 +106,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (request.mode === "navigate") {
+  if (request.mode === "navigate" || url.pathname === "/manifest.webmanifest") {
     event.respondWith(handleNavigationRequest(request));
     return;
   }

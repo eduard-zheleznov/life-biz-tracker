@@ -2,7 +2,11 @@
     auto_https disable_redirects
 }
 
-https://147.45.157.76.sslip.io {
+http://tracker.biz-vip.pro {
+    redir https://tracker.biz-vip.pro{uri} 308
+}
+
+https://147.45.157.76.sslip.io, https://tracker.biz-vip.pro {
     encode gzip zstd
 
     header {
