@@ -1,4 +1,5 @@
 """Onlyday keeps one live plan per account. Closed days are immutable snapshots."""
+from copy import deepcopy
 from datetime import date, datetime, time, timedelta, timezone
 from uuid import uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -125,10 +126,21 @@ def close_day(state):
         if state["days"] % 10 == 0:
             state["circles"] += 1
     charge(state, day, missed - sum(item["status"] == "refused" for item in items))
+    day["earned_circle"] = day["earned"] and state["days"] % 10 == 0
     day["days"] = state["days"]
     day["circles"] = state["circles"]
     state["pending"].append(day)
     return perfect or day["mode"] == "rest"
+
+
+def closing_preview(state):
+    """Simulate the real settlement without modifying the active day or sending alerts."""
+    preview = {key: state[key] for key in ("days", "circles")}
+    preview.update(current=deepcopy(state["current"]), trial_end=state.get("trial_end", ""),
+                   pending=[], events=[])
+    close_day(preview)
+    day = preview["current"]
+    return {**day, "additional_spend": day["spent"] - state["current"]["spent"]}
 
 
 def take(state, ids):
@@ -374,10 +386,11 @@ async def view(db, uid, action=None):
     state, now = await process(db, uid, action)
     today = now.date()
     current = state["current"]
+    preview = closing_preview(state) if current and current["date"] < today.isoformat() else None
     history = await db.onlyday_history.find({"user_id": uid}, {"_id": 0, "user_id": 0}).sort("date", -1).to_list(None)
     spheres = await db.spheres.find({"user_id": uid, "workspace": "life"}, {"_id": 0, "name": 1, "id": 1}).sort("order").to_list(1000)
     return {**{k: state[k] for k in ("revision", "settings", "days", "circles", "catalog", "folders", "current", "trial")},
-            "history": history, "spheres": state.get("spheres", []), "tracker_spheres": spheres,
+            "closing_preview": preview, "history": history, "spheres": state.get("spheres", []), "tracker_spheres": spheres,
             "today": today.isoformat(),
             "now": now.isoformat(), "trial_end": state.get("trial_end"),
             "limit": 1 + state["days"] // 100, "planned": planned(state, today),

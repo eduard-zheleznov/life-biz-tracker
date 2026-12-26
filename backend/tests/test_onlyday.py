@@ -1,6 +1,6 @@
 import unittest
 from datetime import datetime, timedelta
-from onlyday import Action, Decision, advance, apply, empty, reminders
+from onlyday import Action, Decision, advance, apply, empty, reminders, closing_preview
 
 
 class OnlydayTests(unittest.TestCase):
@@ -116,3 +116,28 @@ class OnlydayTests(unittest.TestCase):
         self.run_action("confirm", self.start + timedelta(days=1), ids=self.ids,
                         day=(self.start + timedelta(days=1)).date())
         self.assertEqual(self.s["current"]["items"][0]["sphere"], "legacy")
+
+
+    def test_preview_matches_close_without_mutation(self):
+        from copy import deepcopy
+        self.mark(self.ids)
+        before = deepcopy(self.s)
+        preview = closing_preview(self.s)
+        self.assertEqual(self.s, before)
+        self.assertTrue(preview["earned_circle"])
+        self.assertEqual((preview["days"], preview["circles"]), (620, 6))
+        self.run_action("confirm", self.start + timedelta(days=1), ids=self.ids,
+                        day=(self.start + timedelta(days=1)).date())
+        self.assertEqual(self.s["pending"][0], {k: v for k, v in preview.items() if k != "additional_spend"})
+
+    def test_preview_only_charges_remaining_misses(self):
+        self.run_action("refuse", day=self.start.date(), target=self.ids[0])
+        self.mark(self.ids[2:])
+        self.assertEqual(closing_preview(self.s)["additional_spend"], 1)
+        self.assertEqual(self.s["circles"], 4)
+        self.s["trial_end"] = "2027-01-01"
+        self.assertEqual(closing_preview(self.s)["additional_spend"], 0)
+        self.s["trial_end"] = ""
+        self.s["days"] = 95
+        self.assertTrue(closing_preview(self.s)["reset"])
+        self.assertEqual(self.s["days"], 95)
