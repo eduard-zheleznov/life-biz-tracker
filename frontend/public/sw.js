@@ -1,4 +1,4 @@
-const VERSION = "2026-12-26-2";
+const VERSION = "2026-12-26-3";
 const SHELL_CACHE = `life-biz-tracker-shell-${VERSION}`;
 const STATIC_CACHE = `life-biz-tracker-static-${VERSION}`;
 const CACHE_NAMES = [SHELL_CACHE, STATIC_CACHE];

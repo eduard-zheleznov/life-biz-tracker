@@ -605,7 +605,7 @@ export default function DashboardPage() {
         <div className="max-w-4xl mx-auto px-3 py-3">
           {indicators.some(i => i.decision_priorities?.length) && (
             <a className="mb-2 block text-xs text-blue-700 hover:underline" href="https://onlyday.biz-vip.pro">
-              Открыть Onlyday ↗
+              Открыть Pro Привычки ↗
             </a>
           )}
           {stats.pending > 0 && (
@@ -911,7 +911,7 @@ export default function DashboardPage() {
                                 <div className="space-y-2">
                                   <p className="text-xs text-muted-foreground">
                                     {indicator.decision_priorities?.length
-                                      ? `Onlyday: ${indicator.automatic_value} · Вручную: ${formatNumber(indicator.accumulated_value - indicator.automatic_value)}`
+                                      ? `Pro Привычки: ${indicator.automatic_value} · Вручную: ${formatNumber(indicator.accumulated_value - indicator.automatic_value)}`
                                       : "Прибавить или заменить?"}
                                   </p>
                                   {indicator.decision_priorities?.length > 0 && <p className="text-xs">«=» заменяет ручную часть</p>}

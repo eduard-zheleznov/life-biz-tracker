@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { Check, ChevronDown, ChevronUp, CircleCheck, Clock3, Dumbbell, Folder, History, LifeBuoy, ListChecks, LogOut, Pause, Pencil, Plus, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { registerServiceWorker } from "@/lib/pwa";
 import "@/index.css";
@@ -13,7 +13,7 @@ const weekdays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 const modes = { late: "Начало учёта после ЗВС", waiting: "Ожидает ЗВС", rest: "Пауза", manual: "ЗВС проведена", auto: "Автоматическая ЗВС", missed: "ЗВС пропущена" };
 const outcomes = { done: "Выполнено", refused: "Отказ", missed: "Пропуск", open: "В процессе", paused: "Пауза" };
 const tiers = [[600, "Архитектор жизни"], [350, "Вдохновляющий лидер"], [160, "Держатель великих решений"], [70, "Создатель побед"], [30, "Мастер своего дня"], [10, "Хранитель обещаний"], [1, "Испытатель силы слова"]];
-const blank = { name: "", weight: false, folder: "", sphere: "", priority: null, weekdays: [0, 1, 2, 3, 4, 5, 6] };
+const blank = { name: "", weight: false, folder: "", local_sphere: "", sphere: "", priority: null, weekdays: [0, 1, 2, 3, 4, 5, 6] };
 const tokenKey = "onlyday:token";
 const formatDate = (date) => date.split("-").reverse().join(".");
 const shiftDate = (day, offset) => {
@@ -23,7 +23,8 @@ const shiftDate = (day, offset) => {
 };
 const clock = (time) => time.slice(0, 5);
 const folderName = (data, id) => data.folders.find(f => f.id === id)?.name || "Без папки";
-const sphereName = (data, id) => data.spheres.find(s => s.id === id)?.name || "Без сферы";
+const trackerName = (data, id) => data.tracker_spheres.find(s => s.id === id)?.name;
+const localSphere = (data, id) => data.spheres.find(s => s.id === id);
 
 async function request(path, body) {
   const response = await fetch("/api/" + path, {
@@ -47,7 +48,7 @@ function Login({ login, error, busy }) {
       login(Object.fromEntries(new FormData(event.currentTarget)));
     }}>
       <img src="/onlyday-192.png" alt="" className="rounded-2xl w-14" />
-      <h1>Onlyday</h1>
+      <h1>Pro Привычки</h1>
       <p className="muted">Войдите с логином и паролем Pro Трекинга</p>
       <label>Логин<Input required name="username" autoComplete="username" /></label>
       <label>Пароль<Input required name="password" type="password" autoComplete="current-password" /></label>
@@ -73,7 +74,10 @@ function Order({ items, item, move }) {
 function Details({ item, data }) {
   return <span className="flex items-center flex-wrap gap-2 text-xs text-slate-500">
     {item.weight && <span className="inline-flex items-center gap-1 text-blue-700"><Dumbbell size={14} />Гантеля</span>}
-    {item.sphere && <span>{sphereName(data, item.sphere)} · №{item.priority}</span>}
+    {item.local_sphere && <span>{localSphere(data, item.local_sphere)?.name}</span>}
+    {item.priority && <span>№{item.priority}</span>}
+    {item.priority && (item.sphere || (!item.status && localSphere(data, item.local_sphere)?.tracker_id)) &&
+      <span className="text-blue-700">Pro Трекинг</span>}
     {item.until >= data.today && <span className="text-amber-700">Пауза по {formatDate(item.until)}</span>}
   </span>;
 }
@@ -87,7 +91,7 @@ function Day({ data, run, open, setTab }) {
   const elapsed = day && !data.waiting;
   const update = (action, item) => run(action, { day: day.date, target: item.id, done: item.status !== "done" });
   return <>
-    <section className="panel space-y-3">
+    <section className="panel day-panel space-y-3">
       <div className="flex items-center justify-between gap-2">
         <h2>{previous ? "Вчера" : "Сегодня"}</h2>
         <span className="muted">{formatDate(day?.date || data.today)}</span>
@@ -103,7 +107,7 @@ function Day({ data, run, open, setTab }) {
           <span className={day.mode === "missed" ? "text-rose-700" : "text-slate-600"}>{modes[day.mode]}</span>
           <strong className="tabular-nums">{done} из {total}</strong>
         </div>
-        <progress value={done} max={Math.max(1, total)} aria-label="Выполнено" />
+        <progress className={total && done === total ? "complete" : ""} value={done} max={Math.max(1, total)} aria-label="Выполнено" />
         {data.waiting && <Button className="w-full" disabled={!data.can_confirm}
           onClick={() => open("zvs")}>
           <Clock3 />{data.can_confirm ? "Провести ЗВС" : "ЗВС · " + hours}
@@ -117,10 +121,10 @@ function Day({ data, run, open, setTab }) {
         return items.length > 0 && <div key={status} className="space-y-2">
           {status !== "open" && <h3>{outcomes[status]}</h3>}
           {items.map(item => <article className="panel task" key={item.id}>
-            <button className="task-main" disabled={status === "refused"} onClick={() => update("mark", item)}
+            <button className="task-main task-row" disabled={status === "refused"} onClick={() => update("mark", item)}
               aria-pressed={status === "done"}>
               <span className={"check " + status}>{status === "done" && <Check size={16} />}</span>
-              <span className="space-y-1"><span className="block">{item.name}</span><Details item={item} data={data} /></span>
+              <span className="space-y-1 min-w-0"><span className="decision-title">{item.name}</span><Details item={item} data={data} /></span>
             </button>
             {status === "open" && <div className="flex items-center justify-between pl-8">
               <Button variant="ghost" size="sm" onClick={() => open("refuse", item)}>Отказаться</Button>
@@ -154,7 +158,7 @@ function Zvs({ data, run }) {
       {data.current.items.map(i => <button key={i.id} className="pick" disabled={i.status === "refused"}
         onClick={() => run("mark", { day: data.current.date, target: i.id, done: i.status !== "done" }, false)}>
         <span className={"check " + i.status}>{i.status === "done" && <Check size={16} />}</span>
-        {i.name}
+        <span className="decision-title">{i.name}</span>
       </button>)}
       <p className="muted">{remaining ? "Не выполнено: " + remaining + ". При подтверждении учитывается один круг за каждый пропуск." : "Все решения закрыты."}</p>
       <Button onClick={() => setStep(2)}>Далее</Button>
@@ -164,7 +168,7 @@ function Zvs({ data, run }) {
         <div key={i.id} className="flex gap-1 items-center">
           <button className="pick flex-1" aria-pressed={chosen.includes(i.id)} onClick={() => toggle(i.id)}>
             <span className={"check " + (chosen.includes(i.id) ? "done" : "")}>{chosen.includes(i.id) && <Check size={16} />}</span>
-            <span>{i.name}<Details data={data} item={i} /></span>
+            <span className="min-w-0"><span className="decision-title">{i.name}</span><Details data={data} item={i} /></span>
           </button>
           <Button variant="ghost" size="icon" aria-label="Пауза" onClick={() => setPaused([i.id])}><Pause /></Button>
         </div>)}
@@ -179,40 +183,107 @@ function Zvs({ data, run }) {
 }
 
 
+function TrackerLink({ data, value, onChange }) {
+  return <label>Связь с Pro Трекингом
+    <select value={value} onChange={event => onChange(event.target.value)}>
+      <option value="">Без синхронизации</option>
+      {data.tracker_spheres.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+    </select>
+  </label>;
+}
+
+function GroupForm({ data, run, group, item, onCreated }) {
+  const isSphere = group === "sphere";
+  const [name, setName] = useState(item?.name || "");
+  const [tracker, setTracker] = useState(item?.tracker_id || "");
+  const submit = async () => {
+    const action = item ? (isSphere ? "editSphere" : "rename") : group;
+    const result = await run(action, { name, target: item?.id, tracker_id: tracker }, !onCreated);
+    if (result && onCreated) onCreated((isSphere ? result.spheres : result.folders).at(-1).id);
+  };
+  return <div className="space-y-3">
+    <label>{isSphere ? "Название сферы" : "Название папки"}
+      <Input autoFocus maxLength={80} value={name} onChange={e => setName(e.target.value)}
+        onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); if (name.trim()) submit(); } }} />
+    </label>
+    {isSphere && <>
+      <TrackerLink data={data} value={tracker} onChange={setTracker} />
+      <p className="muted">Связь действует для решений, взятых после сохранения. Для подсчёта выберите приоритет.</p>
+    </>}
+    <Button type="button" disabled={!name.trim()} onClick={submit}>{item ? "Сохранить" : "Создать"}</Button>
+  </div>;
+}
+
 function Edit({ item, data, run }) {
   const [draft, set] = useState(item);
   const change = changes => set({ ...draft, ...changes });
+  const [creating, create] = useState(null);
+  const local = localSphere(data, draft.local_sphere);
+  const title = useRef(null);
+  const [tooLong, setTooLong] = useState(false);
+  useEffect(() => {
+    title.current.textContent = item.name;
+    title.current.focus({ preventScroll: true });
+  }, [item]);
+  const updateTitle = event => {
+    const name = event.currentTarget.innerText;
+    setTooLong(name.length > 1000);
+    change({ name });
+  };
+  const newGroup = group => <Button type="button" size="sm" variant="ghost" className="text-blue-700"
+    onClick={() => create(creating === group ? null : group)}>
+    <Plus />{creating === group ? "Отменить" : group === "folder" ? "Создать папку" : "Создать сферу"}
+  </Button>;
   return <form className="grid gap-4" onSubmit={event => {
     event.preventDefault();
-    run("save", { decision: draft });
+    if (!creating && !tooLong && draft.name.trim()) run("save", { decision: draft });
   }}>
     <DialogTitle>{item.id ? "Изменить решение" : "Новое решение"}</DialogTitle>
-    <label>Я принимаю решение
-      <Textarea required autoFocus maxLength={1000} rows={3} value={draft.name}
-        onChange={e => change({ name: e.target.value })} placeholder="Например, гулять 30 минут" />
-    </label>
+    <label onClick={() => title.current.focus()}>Я принимаю решение</label>
+    <div className="task-row title-editor">
+      <span className="check" aria-hidden="true" />
+      <span id="decision-name" ref={title} className="decision-title" contentEditable="plaintext-only"
+        role="textbox" aria-label="Я принимаю решение" aria-multiline="true" onInput={updateTitle}
+        data-placeholder="Например, гулять 30 минут" />
+      <Pencil size={16} className="text-slate-400 justify-self-center mt-1" aria-hidden="true" />
+    </div>
+    {tooLong && <p role="alert">Не больше 1000 символов.</p>}
     <label className="flex gap-2 items-center">
       <input type="checkbox" checked={draft.weight} onChange={e => change({ weight: e.target.checked })} />
       <Dumbbell size={18} /> Решение-гантеля
     </label>
-    <label>Папка<select value={draft.folder} onChange={e => change({ folder: e.target.value })}>
-      <option value="">Без папки</option>
-      {data.folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
-    </select></label>
-    <label>Сфера жизни<select value={draft.sphere} onChange={e => change({
-      sphere: e.target.value, priority: e.target.value ? draft.priority || 1 : null,
-    })}>
-      <option value="">Без привязки к трекеру</option>
-      {data.spheres.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-    </select></label>
-    {draft.sphere && <label>Приоритет<select value={draft.priority} onChange={e => change({ priority: Number(e.target.value) })}>
+    <div>
+      <div className="flex items-center justify-between"><label htmlFor="folder">Папка</label>{newGroup("folder")}</div>
+      <select id="folder" value={draft.folder} onChange={e => change({ folder: e.target.value })}>
+        <option value="">Без папки</option>
+        {data.folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+      </select>
+    </div>
+    {creating === "folder" && <GroupForm group="folder" data={data} run={run} onCreated={folder => {
+      change({ folder }); create(null);
+    }} />}
+    <div>
+      <div className="flex items-center justify-between"><label htmlFor="sphere">Сфера</label>{newGroup("sphere")}</div>
+      <select id="sphere" value={draft.local_sphere || ""} onChange={e => change({ local_sphere: e.target.value, sphere: "" })}>
+        <option value="">Без сферы</option>
+        {data.spheres.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+      </select>
+      {local && <p className="muted mt-1">{local.tracker_id ? "Pro Трекинг · " + trackerName(data, local.tracker_id) : "Только в Pro Привычках"}</p>}
+      {draft.sphere && !local && <p className="muted mt-1">Сохранённая связь · {trackerName(data, draft.sphere)}</p>}
+    </div>
+    {creating === "sphere" && <GroupForm group="sphere" data={data} run={run} onCreated={local_sphere => {
+      change({ local_sphere, sphere: "" }); create(null);
+    }} />}
+    <label>Приоритет<select value={draft.priority || ""} onChange={e => change({ priority: Number(e.target.value) || null })}>
+      <option value="" disabled={!!draft.sphere}>Без приоритета</option>
       <option value={1}>№1 · Максимальное влияние</option>
       <option value={2}>№2 · Среднее влияние</option>
       <option value={3}>№3 · Небольшое влияние</option>
-    </select></label>}
+    </select></label>
+    {local?.tracker_id && !draft.priority && <p className="muted">Для синхронизации укажите приоритет.</p>}
     <div className="space-y-2">
       <h3>Предлагать в дни</h3>
-      <div className="flex flex-wrap gap-1">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
         {["Ежедневно", "Будни", "Выходные", "Вручную"].map((name, n) =>
           <Button key={name} type="button" variant="secondary" size="sm" onClick={() =>
             change({ weekdays: [blank.weekdays, [0, 1, 2, 3, 4], [5, 6], []][n] })}>{name}</Button>)}
@@ -224,7 +295,7 @@ function Edit({ item, data, run }) {
             ? draft.weekdays.filter(d => d !== n) : [...draft.weekdays, n] })}>{name}</Button>)}
       </div>
     </div>
-    <Button disabled={!draft.name.trim()}>Сохранить</Button>
+    <Button disabled={!draft.name.trim() || !!creating || tooLong}>Сохранить</Button>
   </form>;
 }
 
@@ -247,23 +318,27 @@ function PauseForm({ data, ids, run }) {
 
 function Catalog({ data, run, open }) {
   const [folder, setFolder] = useState("*");
+  const [sphere, setSphere] = useState("*");
   const [selected, select] = useState([]);
   const [ordering, order] = useState(false);
   const items = data.catalog.filter(i => !i.archived);
-  const list = items.filter(i => folder === "*" || (folder === "pause" ? i.until >= data.today : i.folder === folder));
+  const list = items.filter(i => (sphere === "*" || (i.local_sphere || "") === sphere) &&
+    (folder === "*" || (folder === "pause" ? i.until >= data.today : i.folder === folder)));
   const taken = new Set(data.current?.items.map(i => i.id));
   const visible = ordering ? items : list;
   const selectedIds = list.filter(i => selected.includes(i.id)).map(i => i.id);
   const currentFolder = data.folders.find(f => f.id === folder);
+  const currentSphere = localSphere(data, sphere);
   const move = ids => run("order", { target: "catalog", ids: [...ids, ...data.catalog.filter(i => i.archived).map(i => i.id)] });
   return <>
     <section className="panel space-y-3">
       <div className="flex justify-between items-center">
         <h2>Каталог</h2>
-        <Button onClick={() => open("edit", { ...blank, folder: currentFolder?.id || "" })}><Plus />Решение</Button>
+        <Button onClick={() => open("edit", { ...blank, folder: currentFolder?.id || "", local_sphere: currentSphere?.id || "" })}><Plus />Решение</Button>
       </div>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" size="sm" onClick={() => open("folder")}><Folder />Папка</Button>
+        <Button variant="outline" size="sm" onClick={() => open("sphere")}><Plus />Сфера</Button>
         <Button variant="outline" size="sm" onClick={() => order(!ordering)}>{ordering ? "Готово" : "Порядок по умолчанию"}</Button>
       </div>
       {!ordering && <>
@@ -272,6 +347,16 @@ function Catalog({ data, run, open }) {
           <option value="pause">На паузе</option><option value="">Без папки</option>
           {data.folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
         </select>
+        {data.spheres.length > 0 && <select aria-label="Сфера" value={sphere} onChange={e => { setSphere(e.target.value); select([]); }}>
+          <option value="*">Все сферы</option><option value="">Без сферы</option>
+          {data.spheres.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select>}
+        {currentSphere && <div className="flex gap-1 flex-wrap">
+          <Button size="sm" variant="ghost" onClick={() => open("sphere", currentSphere)}>Настроить сферу</Button>
+          <Button size="sm" variant="ghost" onClick={async () => {
+            if (confirm("Удалить сферу?") && await run("removeSphere", { target: sphere })) setSphere("*");
+          }}>Удалить сферу</Button>
+        </div>}
         {currentFolder && <div className="flex gap-1">
           <Button size="sm" variant="ghost" onClick={() => open("folder", currentFolder)}>Переименовать</Button>
           <Button size="sm" variant="ghost" onClick={() => { if (confirm("Удалить папку? Решения останутся в каталоге.")) {
@@ -287,11 +372,11 @@ function Catalog({ data, run, open }) {
       </>}
     </section>
     {visible.map(item => <article className="panel task" key={item.id}>
-      <div className="flex items-start gap-3">
+      <div className={ordering ? "flex items-start gap-3" : "task-row"}>
         {!ordering && <input type="checkbox" aria-label={"Выбрать " + item.name} checked={selected.includes(item.id)}
           onChange={e => select(e.target.checked ? [...selected, item.id] : selected.filter(id => id !== item.id))} />}
         <button className="flex-1 text-left min-w-0 space-y-1" onClick={() => open("stats", item)}>
-          <span className="block">{item.name}</span><Details data={data} item={item} />
+          <span className="decision-title">{item.name}</span><Details data={data} item={item} />
           <span className="muted block">{folderName(data, item.folder)} · {item.weekdays.length === 7 ? "Ежедневно" :
             item.weekdays.map(n => weekdays[n]).join(" ") || "Вручную"}</span>
         </button>
@@ -319,7 +404,7 @@ function Stats({ item, data, run }) {
   const summary = [...timeline.values()];
   const cells = Array.from({ length: range }, (_, n) => shiftDate(data.today, n - range + 1));
   return <>
-    <DialogTitle>{item.name}</DialogTitle>
+    <DialogTitle className="whitespace-pre-wrap">{item.name}</DialogTitle>
     <Details item={item} data={data} />
     <div className="grid grid-cols-2 gap-2">
       {["done", "paused", "refused", "missed"].map(code => <div key={code} className="rounded-xl bg-slate-50 p-3">
@@ -350,16 +435,34 @@ function Archive({ data, open }) {
         <summary>{formatDate(day.date)} · {day.items.filter(i => i.status === "done").length} из {day.items.length}
           <span className="block muted">{modes[day.mode]} · {day.days} дн. · {day.circles} кругов</span>
         </summary>
-        {day.items.map(i => <p className="text-sm py-1" key={i.id}>{outcomes[i.status]} · {i.name}</p>)}
+        {day.items.map(i => <p className="text-sm py-1 whitespace-pre-wrap" key={i.id}>{outcomes[i.status]} · {i.name}</p>)}
         <p className="muted">{day.reset ? "Серия обнулена" : day.earned ? "День твёрдости +1" : "Без прибавки"} · Списано: {day.spent}</p>
       </details>)}
       {!data.history.length && <p>Пока нет завершённых дней</p>}
     </section>
     {data.catalog.some(i => i.archived) && <section className="panel space-y-2">
       <h2>Архив решений</h2>
-      {data.catalog.filter(i => i.archived).map(i => <button key={i.id} className="pick" onClick={() => open("stats", i)}>{i.name}</button>)}
+      {data.catalog.filter(i => i.archived).map(i => <button key={i.id} className="pick whitespace-pre-wrap" onClick={() => open("stats", i)}>{i.name}</button>)}
     </section>}
   </>;
+}
+
+function TimeField({ label, value, change }) {
+  const [hours, minutes] = clock(value).split(":");
+  const options = length => Array.from({ length }, (_, index) => String(index).padStart(2, "0"))
+    .map(number => <option key={number} value={number}>{number}</option>);
+  return <fieldset className="min-w-0">
+    <legend>{label}</legend>
+    <div className="time-field">
+      <select aria-label={label + " · часы"} value={hours} onChange={e => change(e.target.value + ":" + minutes)}>
+        {options(24)}
+      </select>
+      <span aria-hidden="true">:</span>
+      <select aria-label={label + " · минуты"} value={minutes} onChange={e => change(hours + ":" + e.target.value)}>
+        {options(60)}
+      </select>
+    </div>
+  </fieldset>;
 }
 
 function Preferences({ data, run, logout }) {
@@ -372,8 +475,8 @@ function Preferences({ data, run, logout }) {
       {[...new Set([form.zone, "America/Lima", "Europe/Moscow", "UTC", ...zones])].map(z => <option key={z}>{z}</option>)}
     </select></label>
     <div className="grid grid-cols-2 gap-2">
-      <label>Начало ЗВС<Input type="time" required value={clock(form.start)} onChange={e => change("start", e.target.value)} /></label>
-      <label>Конец ЗВС<Input type="time" required value={clock(form.end)} onChange={e => change("end", e.target.value)} /></label>
+      <TimeField label="Начало ЗВС" value={form.start} change={value => change("start", value)} />
+      <TimeField label="Конец ЗВС" value={form.end} change={value => change("end", value)} />
     </div>
     <h3>Telegram · до окончания ЗВС</h3>
     <div className="flex flex-wrap gap-2">
@@ -384,7 +487,8 @@ function Preferences({ data, run, logout }) {
       </Button>)}
     </div>
     <p className="muted">Используется Telegram из Pro Трекинга. О списании и сбросе сообщим отдельно.</p>
-    <Button className="w-full">Сохранить</Button>
+    {clock(form.start) >= clock(form.end) && <p role="alert">Начало ЗВС должно быть раньше окончания.</p>}
+    <Button className="w-full" disabled={clock(form.start) >= clock(form.end)}>Сохранить</Button>
     <a className="block text-sm text-blue-700" href="https://tracker.biz-vip.pro/settings">Настройки Pro Трекинга ↗</a>
     <Button variant="outline" type="button" onClick={logout}><LogOut />Выйти</Button>
   </form>;
@@ -444,11 +548,12 @@ function Onlyday() {
     setBusy(true);
     setError("");
     try {
-      setData(await request("onlyday", { revision: data.revision, action, ...fields }));
+      const result = await request("onlyday", { revision: data.revision, action, ...fields });
+      setData(result);
       if (dismiss) close();
-      if (action === "save" && !data.current) setTab("day");
+      if (action === "save" && !data.current && tab !== "catalog") setTab("day");
       if (action === "settings" || action === "add") setTab("day");
-      return true;
+      return result;
     } catch (e) {
       setError(e.message);
       if (!localStorage.getItem(tokenKey)) setData(null);
@@ -467,11 +572,11 @@ function Onlyday() {
     <header>
       <div className="flex items-center gap-2">
         <img src="/onlyday-192.png" alt="" className="w-9 rounded-xl" />
-        <h1>Onlyday</h1>
+        <h1>Pro Привычки</h1>
       </div>
       <a href="https://tracker.biz-vip.pro" className="text-blue-700 text-xs">Pro Трекинг ↗</a>
     </header>
-    <section className="panel space-y-3">
+    <section className="panel summary space-y-3">
       <div className="flex items-center gap-2 justify-between">
         <div><strong className="text-3xl tabular-nums">{data.days}</strong><p className="muted">Дней твёрдости</p></div>
         <div className="text-right"><strong className="text-3xl inline-flex gap-2 items-center"><LifeBuoy size={23} className="text-blue-600" />{data.circles}</strong>
@@ -480,8 +585,9 @@ function Onlyday() {
       <div className="flex items-center justify-between text-xs text-slate-600">
         <span>{tier || "Начало серии"}</span><span>До круга · {10 - data.days % 10} дн.</span>
       </div>
-      {!data.current && data.trial > 0 && <p className="text-xs text-emerald-700">Первые {data.trial} дней после «Начать учёт» без списаний и сброса</p>}
-      {data.trial_end >= data.today && <p className="text-xs text-emerald-700">Без списаний по {formatDate(data.trial_end)} включительно</p>}
+      <div className="circle-progress" aria-hidden="true">
+        {Array.from({ length: 10 }, (_, i) => <span key={i} className={i < data.days % 10 ? "filled" : ""} />)}
+      </div>
     </section>
     {!navigator.onLine && <p role="alert">Нет сети. Отметки сохраняются только после ответа сервера.</p>}
     {!dialog && message}
@@ -494,24 +600,20 @@ function Onlyday() {
     <nav>{tabs.map(([key, title, Icon]) => <button key={key} aria-current={key === tab ? "page" : undefined}
       onClick={() => { setTab(key); setError(""); }}><Icon size={20} />{title}</button>)}</nav>
     <Dialog open={!!dialog} onOpenChange={v => { if (!v) close(); }}>
-      <DialogContent className="sheet" aria-describedby={undefined}>
+      <DialogContent className={dialog?.type === "edit" ? "sheet edit-sheet" : "sheet"} aria-describedby={undefined}>
         {message}
         {dialog?.type === "edit" && <Edit {...props} item={dialog.item} />}
         {dialog?.type === "pause" && <PauseForm {...props} ids={dialog.item} />}
         {dialog?.type === "zvs" && data.waiting && <Zvs {...props} />}
         {dialog?.type === "zvs" && !data.waiting && <DialogTitle>Окно ЗВС закрыто</DialogTitle>}
         {dialog?.type === "stats" && <Stats {...props} item={dialog.item} />}
-        {dialog?.type === "folder" && <form className="space-y-3" onSubmit={e => {
-          e.preventDefault();
-          run(dialog.item ? "rename" : "folder", { name: e.currentTarget.folder.value, target: dialog.item?.id });
-        }}>
-          <DialogTitle>{dialog.item ? "Переименовать папку" : "Новая папка"}</DialogTitle>
-          <Input required autoFocus name="folder" maxLength={80} defaultValue={dialog.item?.name} placeholder="Название папки" />
-          <Button>Сохранить</Button>
-        </form>}
+        {["folder", "sphere"].includes(dialog?.type) && <>
+          <DialogTitle>{dialog.item ? "Редактирование" : dialog.type === "folder" ? "Новая папка" : "Новая сфера"}</DialogTitle>
+          <GroupForm group={dialog.type} item={dialog.item} data={data} run={run} />
+        </>}
         {dialog?.type === "refuse" && <>
           <DialogTitle>Отказаться от решения?</DialogTitle>
-          <p>{dialog.item.name}</p>
+          <p className="whitespace-pre-wrap">{dialog.item.name}</p>
           <p className="muted">{data.current.date <= data.trial_end ? "Пропуск в тестовый период без списания." :
             "Это пропуск. Один круг спишется сразу. При нехватке или превышении лимита серия обнулится."}</p>
           <Button variant="destructive" onClick={() => run("refuse", { day: data.current.date, target: dialog.item.id })}>Подтвердить отказ</Button>

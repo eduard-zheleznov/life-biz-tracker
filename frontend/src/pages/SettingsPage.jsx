@@ -161,7 +161,7 @@ function OnlydayLink({ data, update }) {
   const selected = data.decision_priorities || [];
   return (
     <div className="space-y-2 rounded-xl bg-slate-50 p-3">
-      <Label>Onlyday · Автоматический подсчёт</Label>
+      <Label>Pro Привычки · Автоматический подсчёт</Label>
       <div className="flex gap-2">
         {[1, 2, 3].map((n) => (
           <Button key={n} type="button" size="sm" variant={selected.includes(n) ? "default" : "outline"}
@@ -213,7 +213,7 @@ function SortableLifeIndicatorItem({ indicator, onDelete, onUpdate, allIndicator
         <span className="text-sm font-medium truncate block">{indicator.name}</span>
         <span className="text-xs text-muted-foreground">
           Цель: {indicator.yearly_goal} {indicator.unit}
-          {indicator.decision_priorities?.length > 0 && <> · Onlyday №{indicator.decision_priorities.join(", ")}</>}
+          {indicator.decision_priorities?.length > 0 && <> · Pro Привычки №{indicator.decision_priorities.join(", ")}</>}
           {indicator.start_date && <> · с {indicator.start_date.split("-").reverse().join(".")}</>}
         </span>
       </div>

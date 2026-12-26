@@ -10,7 +10,7 @@ execFileSync(path.resolve(__dirname, "../node_modules/.bin/craco"), ["build"], {
 });
 const file = name => path.join(build, name);
 const html = fs.readFileSync(file("index.html"), "utf8")
-  .replaceAll("Pro Трекинг", "Onlyday")
+  .replaceAll("Pro Трекинг", "Pro Привычки")
   .replace(/<meta name="description"[^>]*>/, '<meta name="description" content="Ежедневные решения и ЗВС">')
   .replace(/<script>.*?<\/script>/gs, "")
   .replaceAll("pro-favicon-64.png", "onlyday-192.png")
