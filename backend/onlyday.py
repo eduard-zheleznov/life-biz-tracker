@@ -7,6 +7,7 @@ from typing import Literal
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, model_validator
+import weekly
 
 ONE_DAY = timedelta(days=1)
 
@@ -46,6 +47,7 @@ class Decision(BaseModel):
     sphere: str = ""
     priority: Literal[1, 2, 3] | None = None
     weight: bool = False
+    weekly_quota: int = Field(default=0, ge=0, le=7, strict=True)
     weekdays: list[int] = Field(default_factory=lambda: list(range(7)), max_length=7)
 
     @model_validator(mode="after")
@@ -53,6 +55,7 @@ class Decision(BaseModel):
         self.name = self.name.strip()
         require(self.name and all(0 <= d <= 6 for d in self.weekdays), "Проверьте название и расписание")
         require(not self.sphere or self.priority, "Укажите приоритет для синхронизации")
+        require(not self.weekly_quota or self.local_sphere or self.sphere, "Выберите сферу для недельной нормы")
         return self
 
 
@@ -75,7 +78,7 @@ class Action(BaseModel):
 def empty(uid, days=0, circles=0, trial=0):
     return {"_id": uid, "revision": 0, "settings": Settings().model_dump(mode="json"),
             "days": days, "circles": circles, "trial": trial, "catalog": [], "folders": [], "spheres": [],
-            "current": None, "pending": [], "sent": [], "events": []}
+            "current": None, "pending": [], "sent": [], "events": [], "weekly_plans": []}
 
 
 def local_now(state, now):
@@ -217,7 +220,12 @@ def apply(state, action, now, spheres):
             selected = {"id": str(uuid4())}
             local_spheres.append(selected)
         require(selected, "Сфера недоступна")
+        if action.tracker_id:
+            require(not any(i.get("local_sphere") == selected["id"] and i.get("weekly_quota")
+                            and i.get("priority") not in (1, 2) for i in catalog),
+                    "Для недельных норм в Pro Трекинге выберите приоритет 1 или 2")
         selected.update(name=name, tracker_id=action.tracker_id)
+        weekly.record_plan_change(state, today)
         return
     if kind == "settings":
         require(action.settings, "Заполните настройки")
@@ -240,14 +248,24 @@ def apply(state, action, now, spheres):
         require(not data.local_sphere or data.local_sphere in {s["id"] for s in local_spheres},
                 "Выберите сферу Pro Привычки")
         require(not data.sphere or data.sphere in spheres, "Выберите свою сферу")
+        linked = data.sphere or next((s["tracker_id"] for s in local_spheres
+                                      if s["id"] == data.local_sphere), "")
+        require(not (data.weekly_quota and linked and data.priority not in (1, 2)),
+                "Для недельных норм в Pro Трекинге выберите приоритет 1 или 2")
         if data.local_sphere:
             data.sphere = ""
         require(not data.folder or data.folder in {f["id"] for f in state["folders"]}, "Папка недоступна")
         if data.id:
             require(data.id in by_id, "Решение удалено")
+            if "weekly_quota" not in data.model_fields_set:
+                data.weekly_quota = by_id[data.id].get("weekly_quota", 0)
+                require(not data.weekly_quota or data.local_sphere or data.sphere, "Выберите сферу для недельной нормы")
+                require(not (data.weekly_quota and linked and data.priority not in (1, 2)),
+                        "Для недельных норм в Pro Трекинге выберите приоритет 1 или 2")
             by_id[data.id].update(data.model_dump())
         else:
             catalog.append({**data.model_dump(), "id": str(uuid4())})
+        weekly.record_plan_change(state, today)
         return
     if kind in ("folder", "rename", "removeFolder"):
         name = action.name.strip()
@@ -278,6 +296,8 @@ def apply(state, action, now, spheres):
                 by_id[key]["archived"] = not by_id[key].get("archived", False)
             else:
                 by_id[key]["until"] = action.until.isoformat() if kind == "pause" else None
+        if kind == "archive":
+            weekly.record_plan_change(state, today)
         return
     if kind == "order" and action.target == "catalog":
         reorder(catalog, ids)
@@ -390,7 +410,8 @@ async def view(db, uid, action=None):
     history = await db.onlyday_history.find({"user_id": uid}, {"_id": 0, "user_id": 0}).sort("date", -1).to_list(None)
     spheres = await db.spheres.find({"user_id": uid, "workspace": "life"}, {"_id": 0, "name": 1, "id": 1}).sort("order").to_list(1000)
     return {**{k: state[k] for k in ("revision", "settings", "days", "circles", "catalog", "folders", "current", "trial")},
-            "closing_preview": preview, "history": history, "spheres": state.get("spheres", []), "tracker_spheres": spheres,
+            "closing_preview": preview, "history": history,
+            "weekly": weekly.weekly_view(state, weekly.merged_days(history, state), today), "spheres": state.get("spheres", []), "tracker_spheres": spheres,
             "today": today.isoformat(),
             "now": now.isoformat(), "trial_end": state.get("trial_end"),
             "limit": 1 + state["days"] // 100, "planned": planned(state, today),
@@ -403,7 +424,7 @@ async def enrich(db, uid, indicators):
     linked = [i for i in indicators if i.get("decision_priorities")]
     if not linked:
         return indicators
-    state = await db.onlyday.find_one({"_id": uid}, {"current": 1, "pending": 1, "settings": 1})
+    state = await db.onlyday.find_one({"_id": uid}, {"current": 1, "pending": 1, "settings": 1, "weekly_plans": 1})
     if not state:
         return indicators
     today = local_now(state, datetime.now(timezone.utc)).date()
@@ -423,12 +444,11 @@ async def enrich(db, uid, indicators):
         return date(today.year, 1, 1)
 
     dates = {i["id"]: period_start(i) for i in linked}
-    earliest = min(dates.values()).isoformat()
+    # Include ISO boundary dates (e.g. December 29–31 can belong to next year).
+    earliest = (min(dates.values()) - timedelta(days=7)).isoformat()
     history = await db.onlyday_history.find({"user_id": uid, "date": {"$gte": earliest}},
                                             {"_id": 0, "items": 1, "date": 1}).to_list(None)
-    days = {d["date"]: d for d in history + state["pending"]}
-    if state["current"]:
-        days[state["current"]["date"]] = state["current"]
+    days = weekly.merged_days(history, state)
     for ind in linked:
         start = dates[ind["id"]]
         period = ind.get("goal_period", "year")
@@ -442,9 +462,7 @@ async def enrich(db, uid, indicators):
             end = date(start.year, month, 1) if month <= 12 else date(start.year + 1, 1, 1)
         else:
             end = date(start.year + 1, 1, 1)
-        count = sum(1 for key, day in days.items() if start.isoformat() <= key < end.isoformat()
-                    for item in day["items"] if item["status"] == "done" and item["sphere"] == ind["sphere_id"]
-                    and item["priority"] in ind["decision_priorities"])
+        count = weekly.automatic_count(state, days, ind, start, end, today, annual=period == "year")
         ind["automatic_value"] = count
         ind["accumulated_value"] += count
     return indicators

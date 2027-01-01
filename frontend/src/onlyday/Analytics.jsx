@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
+import WeeklyProgress from "./WeeklyProgress";
 
 const dateLabel = day => new Date(day + "T12:00:00Z").toLocaleDateString("ru-RU", {
   day: "numeric", month: "short", timeZone: "UTC",
@@ -112,6 +113,7 @@ export default function Analytics({ data, open, modes, outcomes }) {
         <p className="muted">Закрытых дней: {days.length} · Паузы исключены из процента.</p>
       </> : <p className="muted">Итоги появятся после закрытия первого дня.</p>}
     </section>
+    <WeeklyProgress data={data} />
     {days.length > 0 && <>
       <Trend days={days} range={range} />
       <FrequentMisses days={days} />

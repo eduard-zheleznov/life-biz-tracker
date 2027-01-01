@@ -9,12 +9,13 @@ import { registerServiceWorker } from "@/lib/pwa";
 import "@/index.css";
 import "./onlyday.css";
 import Analytics from "./Analytics";
+import WeeklyProgress from "./WeeklyProgress";
 
 const weekdays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 const modes = { late: "Начало учёта после ЗВС", waiting: "Ожидает ЗВС", rest: "Пауза", manual: "ЗВС проведена", auto: "Автоматическая ЗВС", missed: "ЗВС пропущена" };
 const outcomes = { done: "Выполнено", refused: "Отказ", missed: "Пропуск", open: "В процессе", paused: "Пауза" };
 const tiers = [[600, "Архитектор жизни"], [350, "Вдохновляющий лидер"], [160, "Держатель великих решений"], [70, "Создатель побед"], [30, "Мастер своего дня"], [10, "Хранитель обещаний"], [1, "Испытатель силы слова"]];
-const blank = { name: "", weight: false, folder: "", local_sphere: "", sphere: "", priority: null, weekdays: [0, 1, 2, 3, 4, 5, 6] };
+const blank = { name: "", weight: false, folder: "", local_sphere: "", sphere: "", priority: null, weekly_quota: 0, weekdays: [0, 1, 2, 3, 4, 5, 6] };
 const tokenKey = "onlyday:token";
 const formatDate = (date) => date.split("-").reverse().join(".");
 const shiftDate = (day, offset) => {
@@ -77,6 +78,7 @@ function Details({ item, data }) {
     {item.weight && <span className="inline-flex items-center gap-1 text-blue-700"><Dumbbell size={14} />Гантеля</span>}
     {item.local_sphere && <span>{localSphere(data, item.local_sphere)?.name}</span>}
     {item.priority && <span>№{item.priority}</span>}
+    {!!item.weekly_quota && <span className="text-blue-700">{item.weekly_quota} × в неделю</span>}
     {item.priority && (item.sphere || (!item.status && localSphere(data, item.local_sphere)?.tracker_id)) &&
       <span className="text-blue-700">Pro Трекинг</span>}
     {item.until >= data.today && <span className="text-amber-700">Пауза по {formatDate(item.until)}</span>}
@@ -118,6 +120,7 @@ function Day({ data, run, open, setTab }) {
         {elapsed && <Button variant="outline" className="w-full" onClick={() => setTab("catalog")}><Plus />Взять из каталога</Button>}
       </>}
     </section>
+    <WeeklyProgress data={data} compact />
     {day && <section className="space-y-2">
       {["open", "done", "refused"].map(status => {
         const items = day.items.filter(i => i.status === status);
@@ -344,6 +347,20 @@ function Edit({ item, data, run }) {
       <option value={3}>№3 · Небольшое влияние</option>
     </select></label>
     {local?.tracker_id && !draft.priority && <p className="muted">Для синхронизации укажите приоритет.</p>}
+    <div className="weekly-edit space-y-2">
+      <label>Недельная норма
+        <select aria-label="Недельная норма" value={draft.weekly_quota || 0}
+          onChange={e => change({ weekly_quota: Number(e.target.value) })}>
+          <option value={0}>Без недельной нормы</option>
+          {[1, 2, 3, 4, 5, 6, 7].map(n => <option key={n} value={n}>{n} {n === 1 ? "раз" : n <= 4 ? "раза" : "раз"} в неделю</option>)}
+        </select>
+      </label>
+      <p className="muted">С {data.weekly?.next_start ? formatDate(data.weekly.next_start) : "следующего понедельника"}. Можно выбирать удобные дни; учитываются только фактические отметки. Уже взятое на день решение остаётся обязательством.</p>
+      {!!draft.weekly_quota && (local?.tracker_id || draft.sphere) && <p className="muted">В Pro Трекинге: +1 к категории №1 за успешную неделю всей сферы, вместо отдельных отметок нормируемых решений.</p>}
+      {!!draft.weekly_quota && !draft.local_sphere && !draft.sphere && <p role="alert">Выберите сферу для недельной нормы.</p>}
+      {!!draft.weekly_quota && (local?.tracker_id || draft.sphere) && ![1, 2].includes(draft.priority) &&
+        <p role="alert">Для связанной недельной нормы выберите приоритет №1 или №2.</p>}
+    </div>
     <div className="space-y-2">
       <h3>Предлагать в дни</h3>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
@@ -358,7 +375,7 @@ function Edit({ item, data, run }) {
             ? draft.weekdays.filter(d => d !== n) : [...draft.weekdays, n] })}>{name}</Button>)}
       </div>
     </div>
-    <Button disabled={!draft.name.trim() || !!creating || tooLong}>Сохранить</Button>
+    <Button disabled={!draft.name.trim() || !!creating || tooLong || (!!draft.weekly_quota && !draft.local_sphere && !draft.sphere) || (!!draft.weekly_quota && !!(local?.tracker_id || draft.sphere) && ![1, 2].includes(draft.priority))}>Сохранить</Button>
   </form>;
 }
 

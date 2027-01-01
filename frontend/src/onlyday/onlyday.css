@@ -167,3 +167,8 @@ summary { cursor: pointer; }
   .zvs-sheet { padding:16px 12px; }
   .trend.long { gap:2px; }
 }
+
+.weekly-group { border-top: 1px solid #e2e8f0; padding-top: .75rem; }
+.weekly-name { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.weekly-group progress { display: block; width: 100%; height: 7px; margin-top: .3rem; }
+.weekly-edit { padding: .75rem; border: 1px solid #e2e8f0; border-radius: .75rem; }
